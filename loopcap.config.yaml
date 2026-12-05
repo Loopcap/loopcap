@@ -1,0 +1,30 @@
+# LoopCap configuration. All amounts are in USD.
+server:
+  host: 127.0.0.1        # loopback only: the proxy forwards your API keys
+  proxyPort: 4000
+  dashboardPort: 4001
+
+upstreams:
+  anthropic: https://api.anthropic.com
+  openai: https://api.openai.com
+
+breakers:
+  loop:
+    enabled: true
+    windowSize: 10        # recent turns kept per session
+    maxRepeats: 3         # identical consecutive turns that trip the breaker
+  spend:
+    enabled: true
+    sessionCapUsd: 2.00
+    burnRateUsdPerMinute: 0.50
+    warnAtFraction: 0.8   # dashboard shows WARNING at this share of a cap
+
+sessions:
+  header: x-loopcap-session   # optional client header that names a session
+  idleTimeoutMinutes: 30      # a quiet session is closed after this
+
+storage:
+  path: .loopcap/loopcap.db
+
+pricing:
+  file: null              # path to a pricing.json that overrides the bundled table
