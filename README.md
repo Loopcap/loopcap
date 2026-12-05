@@ -9,22 +9,32 @@ Agent token FinOps and a circuit breaker for runaway loops. LoopCap is a local p
 Requires Node.js 24 LTS or later.
 
 ```bash
+# 1. Get the source
 git clone https://github.com/Loopcap/loopcap.git
 cd loopcap
+
+# 2. Install dependencies, build, and put the `loopcap` command on your PATH
 npm install && npm run build && npm link
 
-loopcap init    # write loopcap.config.yaml in the current directory
-loopcap start   # proxy on :4000, dashboard on http://localhost:4001
-loopcap demo    # with start running: simulate a runaway loop, no API spend
+# 3. Write a default loopcap.config.yaml in the current directory
+loopcap init
+
+# 4. Start the proxy (:4000) and dashboard (http://localhost:4001)
+loopcap start
+
+# 5. In a second terminal: simulate a runaway loop, with no API spend
+loopcap demo
 ```
 
 ## Point your agent at LoopCap
 
+Set the variable for your provider in the terminal where the agent runs. Your API key stays where it is.
+
 ```bash
-# Anthropic Messages API (Claude Code, Anthropic SDKs)
+# Anthropic Messages API (Claude Code, Anthropic SDKs). No /v1 suffix.
 export ANTHROPIC_BASE_URL=http://localhost:4000
 
-# OpenAI Chat Completions API (OpenAI SDKs, LangGraph, scripts)
+# OpenAI Chat Completions API (OpenAI SDKs, LangGraph, scripts). Needs /v1.
 export OPENAI_BASE_URL=http://localhost:4000/v1
 ```
 
@@ -43,6 +53,8 @@ A tripped breaker answers in the provider's own response format (SSE or JSON) wi
 Settings live in [`loopcap.config.yaml`](loopcap.config.yaml).
 
 ## Architecture
+
+Every request passes the breakers first. If they allow it, the response streams through while LoopCap meters usage, records it and updates the dashboard.
 
 ```mermaid
 flowchart LR
@@ -66,6 +78,18 @@ flowchart LR
 ## Privacy
 
 LoopCap runs on your machine and binds to `127.0.0.1`. API keys are forwarded to the provider and are not meant to be logged or stored.
+
+## Development
+
+```bash
+nvm use             # optional: picks the Node version in .nvmrc
+npm install         # install dependencies
+npm run typecheck   # type-check src/ and test/
+npm test            # run unit tests
+npm run build       # build the CLI and dashboard into dist/
+```
+
+`typecheck`, `test` and `build` will work once source code lands. Work happens on short-lived branches that merge into `main` through pull requests. Conventions for contributors and coding agents are in [`AGENTS.md`](AGENTS.md).
 
 ## License
 
