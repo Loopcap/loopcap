@@ -53,6 +53,25 @@ function foldEvent(snap: DashboardSnapshot, e: LoopCapEvent): DashboardSnapshot 
 export function useLoopCap(): LoopCapState {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
+  const known = useRef(new Set<string>());
+  const refreshing = useRef(false);
+  const applySnapshot = (snap: DashboardSnapshot) => {
+    known.current = new Set(snap.sessions.map((s) => s.id));
+    setSnapshot(snap);
+    setEvents(snap.recent.slice(-MAX_EVENTS));
+  };
+  const refresh = async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const res = await fetch("/api/state");
+      if (res.ok) applySnapshot((await res.json()) as DashboardSnapshot);
+    } catch {
+      // The event stream will deliver the next snapshot anyway.
+    } finally {
+      refreshing.current = false;
+    }
+  };
   const [events, setEvents] = useState<LoopCapEvent[]>([]);
   const attempts = useRef(0);
 
@@ -75,10 +94,12 @@ export function useLoopCap(): LoopCapState {
           return;
         }
         if (msg.type === "snapshot") {
-          setSnapshot(msg.snapshot);
-          setEvents(msg.snapshot.recent.slice(-MAX_EVENTS));
+          applySnapshot(msg.snapshot);
         } else {
           const e = msg.event;
+          // A new session isn't in the last snapshot yet; fetch one now rather than
+          // waiting up to 2 s for the next, so its first turn appears immediately.
+          if ((e.type === "turn" || e.type === "blocked") && !known.current.has(e.session)) void refresh();
           setSnapshot((s) => (s ? foldEvent(s, e) : s));
           setEvents((list) => [...list, e].slice(-MAX_EVENTS));
         }
