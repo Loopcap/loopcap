@@ -3,6 +3,7 @@ import type { Config } from "./config.js";
 import type { Engine } from "./engine.js";
 import { intercept } from "./interceptor.js";
 import { providers } from "./providers/index.js";
+import { DEMO_HEADER, simulateUpstream } from "./simulator.js";
 import { parseJson } from "./providers/shared.js";
 import { emptyTurn, type ProviderName, type Turn } from "./types.js";
 
@@ -95,11 +96,15 @@ export function createProxyApp({ config, engine, fetch: send = (input, init) => 
       : text;
 
     const started = performance.now();
+    const demo = req.headers.get(DEMO_HEADER) === "1";
     let res: Response;
     try {
-      res = await send(upstreamUrl(name, new URL(req.url)), {
-        method: "POST", headers: requestHeaders(req.headers), body: outbound, signal: req.signal, redirect: "manual",
-      });
+      // Demo requests are answered by the built-in simulator and never reach `send`.
+      res = demo
+        ? simulateUpstream(name, JSON.parse(outbound) as RequestBody, req.signal)
+        : await send(upstreamUrl(name, new URL(req.url)), {
+            method: "POST", headers: requestHeaders(req.headers), body: outbound, signal: req.signal, redirect: "manual",
+          });
     } catch (err) {
       return unreachable(name, err);
     }

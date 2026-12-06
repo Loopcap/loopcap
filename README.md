@@ -2,7 +2,7 @@
 
 Agent token FinOps and a circuit breaker for runaway loops. LoopCap is a local proxy between your AI agent and the LLM provider. It tracks spend as responses stream and stops an agent that is stuck repeating itself or burning past its budget.
 
-> **Status: early development.** The project is scaffolded; the proxy, CLI and dashboard are not implemented yet. The commands below describe the planned v0.1.
+> **Status: v0.1 in development.** The proxy, breakers, CLI and dashboard work locally. Not yet published to npm.
 
 ## Quickstart
 
@@ -22,7 +22,8 @@ loopcap init
 # 4. Start the proxy (:4000) and dashboard (http://localhost:4001)
 loopcap start
 
-# 5. In a second terminal: simulate a runaway loop, with no API spend
+# 5. In a second terminal: simulate a runaway loop. Uses a built-in
+#    simulator, never a real provider, so it costs nothing.
 loopcap demo
 ```
 
@@ -50,7 +51,9 @@ Only `POST /v1/messages` and `POST /v1/chat/completions` are in scope for v0.1. 
 
 A tripped breaker answers in the provider's own response format (SSE or JSON) with a message explaining why, so the client ends its turn cleanly. You can also trip or reset it from the dashboard. Dollar figures for "saved" spend are estimates.
 
-Settings live in [`loopcap.config.yaml`](loopcap.config.yaml).
+Settings live in [`loopcap.config.yaml`](loopcap.config.yaml). Prices live in [`pricing.json`](pricing.json); a model that isn't listed is metered as $0, and LoopCap warns about it.
+
+To give each agent its own budget and loop history, send an `x-loopcap-session` header. Without one, all traffic shares a `default` session.
 
 ## Architecture
 
@@ -89,7 +92,7 @@ npm test            # run unit tests
 npm run build       # build the CLI and dashboard into dist/
 ```
 
-`typecheck`, `test` and `build` will work once source code lands. Work happens on short-lived branches that merge into `main` through pull requests.
+`npm run demo` runs the demo straight from source. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
 
 ## License
 

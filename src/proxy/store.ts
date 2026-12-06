@@ -1,8 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DatabaseSync, type StatementSync } from "node:sqlite";
+import { createRequire } from "node:module";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { Trip } from "./breaker.js";
 import type { TurnEvent } from "./events.js";
+
+// Loaded at runtime so bundlers do not rewrite the "node:" prefix, which node:sqlite requires.
+const { DatabaseSync: Database } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
 /** SQLite log of turns and trips. Holds token counts and costs, never prompts or keys. */
 export class Store {
@@ -12,7 +16,7 @@ export class Store {
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.db = new DatabaseSync(path);
+    this.db = new Database(path);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS turns (
