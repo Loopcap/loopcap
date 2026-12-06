@@ -147,3 +147,22 @@ describe("OpenAI proxy", () => {
     expect(turn.stopReason).toBe("stop");
   });
 });
+
+describe("unmetered routing", () => {
+  it("never sends Anthropic-marked or non-/v1 requests to OpenAI", async () => {
+    const seen: string[] = [];
+    const cfg = parseConfig({});
+    const engine = new Engine(cfg, loadPricing());
+    const app = createProxyApp({ config: cfg, engine, fetch: async (url) => (seen.push(url), new Response("{}")) });
+    await app.request("/api/oauth/profile", { headers: { authorization: "Bearer t" } });
+    await app.request("/v1/models", { headers: { "anthropic-beta": "x", authorization: "Bearer t" } });
+    await app.request("/v1/models", { headers: { "x-api-key": "k" } });
+    await app.request("/v1/embeddings", { method: "POST", headers: { authorization: "Bearer t" }, body: "{}" });
+    expect(seen).toEqual([
+      "https://api.anthropic.com/api/oauth/profile",
+      "https://api.anthropic.com/v1/models",
+      "https://api.anthropic.com/v1/models",
+      "https://api.openai.com/v1/embeddings",
+    ]);
+  });
+});

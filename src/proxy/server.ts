@@ -124,8 +124,15 @@ export function createProxyApp({ config, engine, fetch: send = (input, init) => 
     return new Response(out, { status: res.status, headers });
   }
 
-  const detect = (req: Request): ProviderName =>
-    new URL(req.url).pathname.startsWith("/v1/messages") || req.headers.has("anthropic-version") ? "anthropic" : "openai";
+  // Unmetered paths go to OpenAI only when nothing marks them as Anthropic, so an
+  // Anthropic credential is never sent to OpenAI. OpenAI SDKs only call /v1/... here.
+  const detect = (req: Request): ProviderName => {
+    const path = new URL(req.url).pathname;
+    const h = req.headers;
+    const anthropic = !path.startsWith("/v1/") || path.startsWith("/v1/messages") ||
+      h.has("anthropic-version") || h.has("anthropic-beta") || h.has("x-api-key");
+    return anthropic ? "anthropic" : "openai";
+  };
 
   const app = new Hono();
   app.get("/_loopcap/health", (c) => c.json({ ok: true }));
