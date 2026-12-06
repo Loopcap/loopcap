@@ -16,7 +16,7 @@ For OpenAI clients, set `OPENAI_BASE_URL=http://localhost:4000/v1` instead.
 
 No agent handy? `npx loopcap demo` runs a simulated runaway loop and trips the breaker in a few seconds, without calling any provider.
 
-> **Status: v0.1, early release.** Requires Node.js 24 LTS or later. Tested with Claude Code. OpenAI support is implemented but has had less real-world testing.
+> **Status: v0.1, early release.** Requires Node.js 24 LTS or later. **Only tested with Claude Code so far.** OpenAI Chat Completions support is implemented and checked against the official OpenAI SDK, but has not yet been tested with real OpenAI traffic. Reports from other agents are welcome.
 
 ## Configuration
 
