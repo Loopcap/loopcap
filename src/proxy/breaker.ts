@@ -20,6 +20,7 @@ export interface SessionState {
   savedUsd: number;
   turns: number;
   blocked: number;
+  nudges: number;
   lastTurnCostUsd: number;
   trip: Trip | null;
   costLog: { at: number; usd: number }[];
@@ -32,8 +33,17 @@ export interface ThreadState {
   last: Fingerprint | null;
 }
 
+/** A loop warning to add to the request before it goes upstream. */
+export interface Nudge {
+  streak: number;
+  kind: "tools" | "text";
+  preview: string;
+  /** Identical calls at which the loop will be blocked; null if it never will be. */
+  stopAfter: number | null;
+}
+
 export type Admission =
-  | { allowed: true; session: SessionState }
+  | { allowed: true; session: SessionState; nudge: Nudge | null }
   | { allowed: false; session: SessionState; trip: Trip; newlyTripped: boolean };
 
 const MINUTE_MS = 60_000;
@@ -61,7 +71,7 @@ export class Breakers {
     if (existing && t - existing.lastSeenAt <= this.idleMs) return existing;
     const s: SessionState = {
       key, id: `${key}-${t.toString(36)}`, startedAt: t, lastSeenAt: t,
-      spentUsd: 0, capSpendUsd: 0, savedUsd: 0, turns: 0, blocked: 0, lastTurnCostUsd: 0,
+      spentUsd: 0, capSpendUsd: 0, savedUsd: 0, turns: 0, blocked: 0, nudges: 0, lastTurnCostUsd: 0,
       trip: null, costLog: [], threads: new Map(),
     };
     this.sessions.set(key, s);
@@ -78,7 +88,7 @@ export class Breakers {
       newlyTripped = s.trip !== null;
     }
     const trip = this.globalTrip ?? s.trip;
-    if (!trip) return { allowed: true, session: s };
+    if (!trip) return { allowed: true, session: s, nudge: this.nudgeFor(s, thread) };
     s.blocked++;
     // Estimate: a blocked request would have cost about as much as the last one.
     s.savedUsd += s.lastTurnCostUsd;
@@ -167,12 +177,28 @@ export class Breakers {
     return max;
   }
 
+  /** The identical-call count at which a loop is blocked, or null if loops are never blocked. */
+  get loopStopAt(): number | null {
+    const { mode, identicalLoopThreshold, stopAfter } = this.cfg.loop;
+    return mode === "stop" ? identicalLoopThreshold : mode === "nudge" ? stopAfter : null;
+  }
+
+  private nudgeFor(s: SessionState, thread: string): Nudge | null {
+    const { loop } = this.cfg;
+    if (!loop.enabled || loop.mode === "stop") return null;
+    const t = s.threads.get(thread);
+    const streak = t?.loop.streak() ?? 0;
+    if (!t?.last || streak < loop.identicalLoopThreshold) return null;
+    return { streak, kind: t.last.kind, preview: t.last.preview, stopAfter: this.loopStopAt };
+  }
+
   private evaluate(s: SessionState, thread: string): Trip | null {
     const { loop, spend } = this.cfg;
     const at = this.now();
     const t = s.threads.get(thread);
     const streak = t?.loop.streak() ?? 0;
-    if (loop.enabled && streak >= loop.identicalLoopThreshold) {
+    const stopAt = this.loopStopAt;
+    if (loop.enabled && stopAt !== null && streak >= stopAt) {
       const what = t?.last?.kind === "text" ? "identical output" : "identical tool call loop";
       return { kind: "loop", detail: `${what} detected ${streak}x`, at };
     }

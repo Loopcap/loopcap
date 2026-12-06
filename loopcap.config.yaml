@@ -13,7 +13,12 @@ breakers:
   loop:
     enabled: true
     windowSize: 10        # recent turns kept per session
-    identicalLoopThreshold: 3   # identical consecutive turns that trip the breaker
+    identicalLoopThreshold: 3   # identical consecutive turns before LoopCap acts
+    # nudge:      warn the agent (a note added to its next request), block after stopAfter
+    # stop:       block as soon as identicalLoopThreshold is reached
+    # nudge-only: warn on every repeat, never block for loops
+    mode: nudge
+    stopAfter: 5          # nudge mode: identical calls allowed before blocking
     ignoreArgKeys: [description] # tool arguments ignored when comparing calls
   spend:
     enabled: true

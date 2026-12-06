@@ -20,6 +20,15 @@ export interface Usage {
 
 export type Health = "HEALTHY" | "WARNING" | "TRIPPED";
 
+/**
+ * What the loop breaker does once a call repeats `identicalLoopThreshold` times:
+ * - "nudge": tell the agent it is looping (a note added to its next request), then
+ *   block once the call has repeated `stopAfter` times.
+ * - "stop": block right away.
+ * - "nudge-only": keep nudging, never block for loops.
+ */
+export type LoopMode = "nudge" | "stop" | "nudge-only";
+
 export type TripKind = "loop" | "session_cap" | "burn_rate" | "manual";
 
 export interface TripReason {
@@ -70,12 +79,17 @@ export type LoopCapEvent =
   | { type: "blocked"; at: number; id: string; session: string; provider: ProviderName; model: string; trip: TripReason; savedUsd: number }
   | { type: "trip"; at: number; session: string | null; trip: TripReason; loop: LoopDiff | null }
   | { type: "reset"; at: number; session: string | null }
-  | { type: "warning"; at: number; message: string };
+  | { type: "warning"; at: number; message: string }
+  /** LoopCap added a loop warning to a request before sending it upstream. */
+  | { type: "nudge"; at: number; id: string; session: string; provider: ProviderName; model: string; streak: number; preview: string; stopAfter: number | null };
 
 export interface Limits {
   maxSessionSpendUsd: number;
   maxBurnRatePerMinUsd: number;
   identicalLoopThreshold: number;
+  loopMode: LoopMode;
+  /** Identical calls at which a nudged loop is blocked; null when it never is. */
+  stopAfter: number | null;
   warnAtFraction: number;
 }
 
@@ -99,6 +113,8 @@ export interface CircuitState {
   tokensPerSec: number;
   turns: number;
   blocked: number;
+  /** Loop warnings sent to the agent. */
+  nudges: number;
   streak: number;
 }
 

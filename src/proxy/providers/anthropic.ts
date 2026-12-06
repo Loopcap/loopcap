@@ -162,4 +162,17 @@ export const anthropic: Provider = {
   errorResponse: (status, message) =>
     respond(JSON.stringify({ type: "error", error: { type: "api_error", message } }), { stream: false, status }),
   isUsageOnlyChunk: () => false,
+  injectNudge(body, text) {
+    // The agent's next request ends with a user message carrying the tool results.
+    // A text block may follow tool_result blocks in the same message.
+    const messages = body.messages;
+    if (!Array.isArray(messages)) return false;
+    const last = messages.at(-1) as { role?: unknown; content?: unknown } | undefined;
+    if (!last || last.role !== "user") return false;
+    const block = { type: "text", text };
+    if (typeof last.content === "string") last.content = [{ type: "text", text: last.content }, block];
+    else if (Array.isArray(last.content)) last.content.push(block);
+    else return false;
+    return true;
+  },
 };

@@ -86,6 +86,9 @@ function ticker(run: Running): () => void {
       case "reset":
         line(`${t} reset ${e.session ?? "all sessions"}`);
         break;
+      case "nudge":
+        line(`${t} NUDGED agent: same call ${e.streak}x${e.stopAfter ? `, blocks at ${e.stopAfter}` : ""} (${e.session})`);
+        break;
       case "warning":
         line(`${t} warning: ${e.message}`);
         break;
@@ -147,18 +150,17 @@ export async function demo(configPath: string | undefined, keepOpen: boolean): P
   }
 
   const pricing = loadPricing(config.pricing.file);
-  const session = `demo-${Date.now()}`;
-  const deadline = AbortSignal.timeout(10_000);
-  const limit = config.breakers.loop.identicalLoopThreshold;
-  let tripped = false;
-  try {
-    console.log(`\nSimulated agent (session ${session}) repeating the same tool call:\n`);
-    for (let n = 1; n <= limit + 3 && !tripped; n++) {
+  const loop = config.breakers.loop;
+  const stamp = Date.now();
+  // Each agent repeats the same tool call; LoopCap's response headers say what it did.
+  const runAgent = async (session: string, behavior: "listens" | "1", maxRequests: number) => {
+    const deadline = AbortSignal.timeout(20_000);
+    for (let n = 1; n <= maxRequests; n++) {
       const res = await fetch(`${base}/v1/messages`, {
         method: "POST", signal: deadline,
         headers: {
           "content-type": "application/json", "x-api-key": "sk-loopcap-demo", "anthropic-version": "2023-06-01",
-          "x-loopcap-demo": "1", [config.sessions.header]: session,
+          "x-loopcap-demo": behavior, [config.sessions.header]: session,
         },
         body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 1024, stream: true, messages: [{ role: "user", content: "Run the tests and fix any failures." }] }),
       });
@@ -166,24 +168,46 @@ export async function demo(configPath: string | undefined, keepOpen: boolean): P
       const acc = providers.anthropic.accumulator();
       for (const e of [...parser.push(await res.text()), ...parser.flush()]) acc.push(e);
       const turn = acc.turn();
+      const nudged = res.headers.get("x-loopcap-nudged");
+      if (nudged) console.log(`  LoopCap warned the agent: same call ${nudged}x in a row, try something else`);
       if (res.headers.get("x-loopcap-tripped")) {
-        tripped = true;
-        console.log(`  request ${n}: BLOCKED by LoopCap (request never sent upstream)\n\n${turn.text}\n`);
-      } else {
-        const cost = costOf(pricing, turn.model ?? "", turn.usage).usd;
-        console.log(`  request ${n}: ${turn.model} ${turn.toolCalls[0]?.name}(${turn.toolCalls[0]?.args})  cost ${usd(cost)}  streak ${n}/${limit}`);
+        console.log(`  request ${n}: BLOCKED by LoopCap (request never sent upstream)\n\n  ${turn.text}\n`);
+        return "blocked" as const;
       }
+      const cost = usd(costOf(pricing, turn.model ?? "", turn.usage).usd);
+      const call = turn.toolCalls[0];
+      if (!call) {
+        console.log(`  request ${n}: agent changed course, cost ${cost}\n\n  "${turn.text}"\n`);
+        return "recovered" as const;
+      }
+      console.log(`  request ${n}: ${call.name}(${call.args})  cost ${cost}`);
     }
+    return "ran-out" as const;
+  };
+
+  let ok = false;
+  try {
+    const stopAt = loop.mode === "stop" ? loop.identicalLoopThreshold : loop.mode === "nudge" ? loop.stopAfter : null;
+    let recovered = true;
+    if (loop.mode !== "stop") {
+      console.log(`\n1. An agent that takes the hint (LoopCap warns it after ${loop.identicalLoopThreshold} identical calls):\n`);
+      recovered = (await runAgent(`demo-listens-${stamp}`, "listens", loop.identicalLoopThreshold + 2)) === "recovered";
+    }
+    const plan = stopAt === null ? "LoopCap keeps warning it (mode: nudge-only)" : `LoopCap blocks it after ${stopAt} identical calls`;
+    console.log(`${loop.mode === "stop" ? "\n" : ""}${loop.mode === "stop" ? "" : "2. "}An agent stuck in a loop (${plan}):\n`);
+    const stuck = await runAgent(`demo-stuck-${stamp}`, "1", (stopAt ?? loop.identicalLoopThreshold + 2) + 1);
+    ok = recovered && (stopAt === null ? stuck === "ran-out" : stuck === "blocked");
   } catch (err) {
     console.error(`Demo failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  if (tripped) console.log(`Breaker tripped as expected. Dashboard: ${dashboardUrl}`);
-  else console.error("The breaker never tripped.");
+  const neverBlocks = config.breakers.loop.mode === "nudge-only";
+  if (ok) console.log(`${neverBlocks ? "Agent warned on every repeat, as expected" : "Breaker tripped as expected"}. Dashboard: ${dashboardUrl}`);
+  else console.error("The demo did not go as expected; check loopcap.config.yaml.");
   if (keepOpen && run) {
     console.log("Dashboard kept open. Press Ctrl-C to stop.");
     await waitForSignal();
   }
   await run?.close();
-  return tripped ? 0 : 1;
+  return ok ? 0 : 1;
 }

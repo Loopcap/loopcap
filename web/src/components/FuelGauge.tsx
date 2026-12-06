@@ -59,12 +59,14 @@ export function FuelGauge({ session, limits }: { session: CircuitState; limits: 
         warn={limits.warnAtFraction}
         text={`${usd(session.burnRateUsdPerMin)} / ${usd(limits.maxBurnRatePerMinUsd)}`}
       />
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="Tokens/sec" value={session.tokensPerSec.toFixed(1)} />
         <Stat label="Est. savings" value={usd(session.savedUsd)} />
         <Stat label="Turns" value={num(session.turns)} />
         <Stat label="Blocked" value={num(session.blocked)} />
-        <Stat label="Streak" value={`${session.streak} / ${limits.identicalLoopThreshold}`} />
+        <Stat label="Nudges" value={num(session.nudges)} />
+        {/* Repeats of the same call, out of the count at which LoopCap blocks it. */}
+        <Stat label="Streak" value={limits.stopAfter === null ? String(session.streak) : `${session.streak} / ${limits.stopAfter}`} />
       </dl>
     </section>
   );

@@ -28,8 +28,15 @@ const ConfigSchema = z.object({
       enabled: z.boolean().default(true),
       windowSize: z.number().int().min(2).default(10),
       identicalLoopThreshold: z.number().int().min(2).default(3),
+      /** See LoopMode in src/types/events.ts. */
+      mode: z.enum(["nudge", "stop", "nudge-only"]).default("nudge"),
+      /** In "nudge" mode: block once the identical call has repeated this many times. */
+      stopAfter: z.number().int().min(3).default(5),
       ignoreArgKeys: z.array(z.string()).default(["description"]),
-    }).prefault({}),
+    }).prefault({}).refine((l) => l.mode !== "nudge" || l.stopAfter > l.identicalLoopThreshold, {
+      message: "breakers.loop.stopAfter must be greater than identicalLoopThreshold",
+      path: ["stopAfter"],
+    }),
     spend: z.object({
       enabled: z.boolean().default(true),
       maxSessionSpendUsd: z.number().positive().default(2),

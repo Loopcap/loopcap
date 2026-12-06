@@ -48,6 +48,12 @@ export interface Provider {
   /** A valid provider response that ends the agent's turn with `message`. */
   tripResponse(reply: TripReply): Response;
   errorResponse(status: number, message: string): Response;
+  /**
+   * Adds LoopCap's loop warning to a request body, in place, after everything the
+   * agent sent, so cached prompt prefixes stay valid. Returns false if the body has
+   * no messages to add it to.
+   */
+  injectNudge(body: Record<string, unknown>, text: string): boolean;
   /** True for OpenAI's trailing chunk that carries usage and no choices. */
   isUsageOnlyChunk(event: SseEvent): boolean;
 }

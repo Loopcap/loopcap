@@ -1,4 +1,4 @@
-import { type Admission, Breakers, type Trip, usd } from "./breaker.js";
+import { type Admission, Breakers, type Nudge, type Trip, usd } from "./breaker.js";
 import type { Config } from "./config.js";
 import { EventBus, type TurnEvent } from "./events.js";
 import { fingerprint } from "./loop.js";
@@ -71,6 +71,24 @@ export class Engine {
     return a;
   }
 
+  /** The loop warning LoopCap adds to the agent's next request. */
+  nudgeText(n: Nudge): string {
+    const call = n.preview.length > 300 ? `${n.preview.slice(0, 299)}…` : n.preview;
+    const what = n.kind === "tools" ? `made the identical tool call ${call}` : "returned the identical response";
+    const left = n.stopAfter === null ? 0 : n.stopAfter - n.streak;
+    const consequence = n.stopAfter === null
+      ? ""
+      : ` If you repeat it ${left === 1 ? "once more" : `${left} more times`}, LoopCap will stop this session until the user resets it.`;
+    return `[LoopCap] Loop warning: your last ${n.streak} responses ${what}. Repeating it is unlikely to change the result. ` +
+      `Try a different approach, or stop and tell the user what is blocking you.${consequence}`;
+  }
+
+  /** Records that a nudge was added to a request that is about to go upstream. */
+  nudged(a: Extract<Admission, { allowed: true }>, n: Nudge, provider: ProviderName, model: string): void {
+    a.session.nudges++;
+    this.bus.emit({ type: "nudge", at: this.now(), id: this.nextId(), session: a.session.id, provider, model, streak: n.streak, preview: n.preview, stopAfter: n.stopAfter });
+  }
+
   tripMessage(a: Blocked): string {
     return `[LoopCap] Circuit breaker tripped: ${a.trip.detail} (~${usd(a.session.savedUsd)} saved). ` +
       `Reset it at ${this.dashboardUrl} to continue.`;
@@ -120,14 +138,15 @@ export class Engine {
         lastSeenAt: s.lastSeenAt, spentUsd: s.spentUsd, capSpendUsd: s.capSpendUsd, savedUsd: s.savedUsd,
         burnRateUsdPerMin: this.breakers.burnRate(s),
         tokensPerSec: log.tokens.reduce((sum, t) => sum + t.n, 0) / 60,
-        turns: s.turns, blocked: s.blocked, streak: this.breakers.streak(s),
+        turns: s.turns, blocked: s.blocked, nudges: s.nudges, streak: this.breakers.streak(s),
       };
     });
     return {
       at: now,
       limits: {
         maxSessionSpendUsd: spend.maxSessionSpendUsd, maxBurnRatePerMinUsd: spend.maxBurnRatePerMinUsd,
-        identicalLoopThreshold: loop.identicalLoopThreshold, warnAtFraction: spend.warnAtFraction,
+        identicalLoopThreshold: loop.identicalLoopThreshold, loopMode: loop.mode, stopAfter: this.breakers.loopStopAt,
+        warnAtFraction: spend.warnAtFraction,
       },
       globalTrip: this.breakers.global,
       sessions,

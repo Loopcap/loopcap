@@ -128,6 +128,13 @@ export const openai: Provider = {
       stream: false,
       status,
     }),
+  injectNudge(body, text) {
+    // After the tool results; a user message may follow tool messages.
+    const messages = body.messages;
+    if (!Array.isArray(messages) || messages.length === 0) return false;
+    messages.push({ role: "user", content: text });
+    return true;
+  },
   isUsageOnlyChunk(e) {
     if (e.data === "[DONE]") return false;
     const c = parseJson<Chunk>(e.data);
