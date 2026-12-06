@@ -1,7 +1,23 @@
 {
   "name": "loopcap",
   "version": "0.1.0",
-  "description": "Agent token FinOps and runaway loop circuit breaker proxy",
+  "description": "Local proxy that meters LLM token spend and trips a circuit breaker on runaway agent loops",
+  "keywords": [
+    "llm",
+    "ai-agents",
+    "claude",
+    "anthropic",
+    "openai",
+    "finops",
+    "token-usage",
+    "cost",
+    "circuit-breaker",
+    "proxy"
+  ],
+  "homepage": "https://github.com/Loopcap/loopcap#readme",
+  "bugs": {
+    "url": "https://github.com/Loopcap/loopcap/issues"
+  },
   "license": "MIT",
   "type": "module",
   "repository": {
