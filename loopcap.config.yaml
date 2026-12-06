@@ -13,6 +13,7 @@ breakers:
     enabled: true
     windowSize: 10        # recent turns kept per session
     identicalLoopThreshold: 3   # identical consecutive turns that trip the breaker
+    ignoreArgKeys: [description] # tool arguments ignored when comparing calls
   spend:
     enabled: true
     maxSessionSpendUsd: 2.00

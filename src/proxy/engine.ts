@@ -15,11 +15,14 @@ export interface Completion {
   status: number;
   latencyMs: number;
   complete: boolean;
+  /** Loop-detection thread; see threadKey in server.ts. */
+  thread?: string;
 }
 
 interface RecentTurn {
   id: string;
   at: number;
+  thread: string;
   hash: string | null;
   preview: string;
 }
@@ -55,12 +58,12 @@ export class Engine {
     return `http://localhost:${this.config.server.dashboardPort}`;
   }
 
-  admit(key: string, provider: ProviderName, model: string): Admission {
-    const a = this.breakers.admit(key);
+  admit(key: string, provider: ProviderName, model: string, thread = ""): Admission {
+    const a = this.breakers.admit(key, thread);
     if (a.allowed) return a;
     const at = this.now();
     if (a.newlyTripped) {
-      const loop = a.trip.kind === "loop" ? this.loopDiff(a.session.id, a.session.loop.streak()) : null;
+      const loop = a.trip.kind === "loop" ? this.loopDiff(a.session.id, thread, this.breakers.thread(a.session, thread).loop.streak()) : null;
       this.bus.emit({ type: "trip", at, session: a.session.id, trip: a.trip, loop });
       this.store?.recordTrip(a.session.id, a.trip);
     }
@@ -82,20 +85,22 @@ export class Engine {
       this.bus.emit({ type: "warning", at: this.now(), message: `No price for model "${model}". Its spend counts as $0 until it is added to pricing.json.` });
     }
     const ok = c.status < 400 && c.complete;
-    const fp = ok ? fingerprint(c.turn) : null;
-    const s = this.breakers.record(c.key, cost.usd, fp, ok);
+    const thread = c.thread ?? "";
+    const fp = ok ? fingerprint(c.turn, this.config.breakers.loop.ignoreArgKeys) : null;
+    const s = this.breakers.record(c.key, cost.usd, fp, ok, thread);
     const event: TurnEvent = {
       type: "turn", at: this.now(), id: this.nextId(), session: s.id, provider: c.provider, model,
       status: c.status, complete: c.complete, latencyMs: Math.round(c.latencyMs), usage: u,
       costUsd: cost.usd, priced: cost.priced, fingerprint: fp?.hash ?? null, preview: fp?.preview ?? null,
-      streak: ok ? s.loop.streak() : 0, health: this.breakers.health(s), sessionSpentUsd: s.spentUsd,
+      streak: ok ? this.breakers.thread(s, thread).loop.streak() : 0, health: this.breakers.health(s), sessionSpentUsd: s.spentUsd,
     };
     const log = this.log(s.id);
     const tokens = u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWrite5mTokens + u.cacheWrite1hTokens;
     if (tokens > 0) log.tokens.push({ at: this.now(), n: tokens });
     if (ok) {
-      log.turns.push({ id: event.id, at: event.at, hash: fp?.hash ?? null, preview: fp?.preview ?? "" });
-      const keep = this.config.breakers.loop.identicalLoopThreshold + this.config.breakers.loop.windowSize;
+      log.turns.push({ id: event.id, at: event.at, thread, hash: fp?.hash ?? null, preview: fp?.preview ?? "" });
+      // Several threads share this log, so keep enough for the busiest one.
+      const keep = 4 * (this.config.breakers.loop.identicalLoopThreshold + this.config.breakers.loop.windowSize);
       if (log.turns.length > keep) log.turns.splice(0, log.turns.length - keep);
     }
     this.bus.emit(event);
@@ -115,7 +120,7 @@ export class Engine {
         lastSeenAt: s.lastSeenAt, spentUsd: s.spentUsd, capSpendUsd: s.capSpendUsd, savedUsd: s.savedUsd,
         burnRateUsdPerMin: this.breakers.burnRate(s),
         tokensPerSec: log.tokens.reduce((sum, t) => sum + t.n, 0) / 60,
-        turns: s.turns, blocked: s.blocked, streak: s.loop.streak(),
+        turns: s.turns, blocked: s.blocked, streak: this.breakers.streak(s),
       };
     });
     return {
@@ -136,8 +141,8 @@ export class Engine {
     return l;
   }
 
-  private loopDiff(sessionId: string, streak: number): LoopDiff | null {
-    const turns = this.log(sessionId).turns;
+  private loopDiff(sessionId: string, thread: string, streak: number): LoopDiff | null {
+    const turns = this.log(sessionId).turns.filter((t) => t.thread === thread);
     const run = turns.slice(Math.max(0, turns.length - streak));
     const first = run[0];
     if (!first?.hash) return null;

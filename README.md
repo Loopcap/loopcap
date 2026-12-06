@@ -49,6 +49,8 @@ Only `POST /v1/messages` and `POST /v1/chat/completions` are in scope for v0.1. 
 | Session cap | One session's spend passes the cap | $2.00 |
 | Burn rate | Spend per minute passes the limit | $0.75 |
 
+Loop detection compares tool calls by name and arguments, ignoring key order and free-text fields listed in `ignoreArgKeys` (default: `description`). Requests are grouped by the tools they offer, so an agent's side requests (titles, summaries) don't interrupt a streak.
+
 A tripped breaker answers in the provider's own response format (SSE or JSON) with a message explaining why, so the client ends its turn cleanly. You can also trip or reset it from the dashboard. Dollar figures for "saved" spend are estimates.
 
 Settings live in [`loopcap.config.yaml`](loopcap.config.yaml). Prices live in [`pricing.json`](pricing.json); a model that isn't listed is metered as $0, and LoopCap warns about it.
