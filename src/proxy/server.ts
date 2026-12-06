@@ -20,6 +20,23 @@ interface RequestBody {
   model?: unknown;
   stream?: unknown;
   stream_options?: { include_usage?: unknown } | null;
+  tools?: unknown;
+}
+
+/**
+ * Groups requests for loop detection by the tools they offer. An agent's main loop
+ * always sends the same tool list; side requests (titles, summaries, checks) send
+ * different tools or none, so they can't interrupt a streak. Anthropic tools have a
+ * top-level name; OpenAI tools nest it under `function`.
+ */
+export function threadKey(body: RequestBody): string {
+  if (!Array.isArray(body.tools)) return "";
+  const names = body.tools.map((t: unknown) => {
+    const tool = t as { name?: unknown; type?: unknown; function?: { name?: unknown } } | null;
+    const name = tool?.name ?? tool?.function?.name ?? tool?.type;
+    return typeof name === "string" ? name : "?";
+  });
+  return names.sort().join(",");
 }
 
 // Per-connection headers, plus accept-encoding so LoopCap can read the stream.
@@ -82,7 +99,8 @@ export function createProxyApp({ config, engine, fetch: send = (input, init) => 
     const stream = body.stream === true;
     const clientWantsUsage = body.stream_options?.include_usage === true;
 
-    const admission = engine.admit(key, name, model);
+    const thread = threadKey(body);
+    const admission = engine.admit(key, name, model, thread);
     if (!admission.allowed) {
       return provider.tripResponse({
         model, stream, includeUsage: clientWantsUsage, kind: admission.trip.kind, message: engine.tripMessage(admission),
@@ -110,7 +128,7 @@ export function createProxyApp({ config, engine, fetch: send = (input, init) => 
     }
 
     const finish = (turn: Turn, complete: boolean) =>
-      engine.complete({ key, provider: name, requestModel: model, turn, status: res.status, latencyMs: performance.now() - started, complete });
+      engine.complete({ key, provider: name, requestModel: model, thread, turn, status: res.status, latencyMs: performance.now() - started, complete });
     const headers = responseHeaders(res.headers);
 
     const isSse = res.headers.get("content-type")?.includes("text/event-stream") ?? false;

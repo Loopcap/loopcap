@@ -19,6 +19,7 @@ const ConfigSchema = z.object({
       enabled: z.boolean().default(true),
       windowSize: z.number().int().min(2).default(10),
       identicalLoopThreshold: z.number().int().min(2).default(3),
+      ignoreArgKeys: z.array(z.string()).default(["description"]),
     }).prefault({}),
     spend: z.object({
       enabled: z.boolean().default(true),

@@ -15,12 +15,12 @@ const PREVIEW_CHARS = 500;
  * arguments (key order, whitespace and call ids ignored). A response with no
  * tool calls is compared by its text. Returns null for an empty response.
  */
-export function fingerprint(turn: Turn): Fingerprint | null {
+export function fingerprint(turn: Turn, ignoreArgKeys: readonly string[] = []): Fingerprint | null {
   let kind: Fingerprint["kind"];
   let canonical: string;
   if (turn.toolCalls.length > 0) {
     kind = "tools";
-    canonical = turn.toolCalls.map((c) => `${c.name}(${canonicalArgs(c.args)})`).join("\n");
+    canonical = turn.toolCalls.map((c) => `${c.name}(${canonicalArgs(c.args, ignoreArgKeys)})`).join("\n");
   } else {
     kind = "text";
     canonical = turn.text.replace(/\s+/g, " ").trim();
@@ -31,10 +31,17 @@ export function fingerprint(turn: Turn): Fingerprint | null {
   return { hash, kind, preview };
 }
 
-function canonicalArgs(args: string): string {
+function canonicalArgs(args: string, ignore: readonly string[]): string {
   if (!args.trim()) return "{}";
   try {
-    return stableStringify(JSON.parse(args));
+    const v: unknown = JSON.parse(args);
+    // Free-text fields such as Claude Code's Bash "description" vary between identical calls.
+    if (ignore.length && v !== null && typeof v === "object" && !Array.isArray(v)) {
+      const obj = { ...(v as Record<string, unknown>) };
+      for (const k of ignore) delete obj[k];
+      return stableStringify(obj);
+    }
+    return stableStringify(v);
   } catch {
     return args.trim();
   }

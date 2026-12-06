@@ -166,3 +166,25 @@ describe("unmetered routing", () => {
     ]);
   });
 });
+
+describe("loop detection with real agent traffic", () => {
+  // A Claude Code-style tool call whose free-text description changes every time.
+  const bashTurn = (n: number) =>
+    Response.json({ id: `m${n}`, type: "message", role: "assistant", model: "claude-haiku-5-5", stop_reason: "tool_use",
+      content: [{ type: "tool_use", id: `t${n}`, name: "Bash", input: { command: "ls", description: `List files, attempt ${n}` } }],
+      usage: { input_tokens: 100, output_tokens: 20 } });
+  const sideTurn = () =>
+    Response.json({ id: "s", type: "message", role: "assistant", model: "claude-haiku-5-5", stop_reason: "end_turn", content: [], usage: { input_tokens: 50, output_tokens: 1 } });
+
+  it("ignores description changes and side requests that offer different tools", async () => {
+    let next: () => Response = () => bashTurn(0);
+    const { app, calls } = setup({}, () => next());
+    const agent = (n: number) => { next = () => bashTurn(n); return app.request("/v1/messages", { method: "POST", body: JSON.stringify({ model: "claude-haiku-5-5", tools: [{ name: "Bash" }, { name: "Read" }], messages: [] }) }); };
+    const side = () => { next = sideTurn; return app.request("/v1/messages", { method: "POST", body: JSON.stringify({ model: "claude-haiku-5-5", messages: [] }) }); };
+
+    await agent(1); await side(); await agent(2); await side(); await agent(3);
+    const blocked = await agent(4);
+    expect(blocked.headers.get("x-loopcap-tripped")).toBe("loop");
+    expect(calls).toHaveLength(5);
+  });
+});

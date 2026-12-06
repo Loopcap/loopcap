@@ -23,8 +23,13 @@ export interface SessionState {
   lastTurnCostUsd: number;
   trip: Trip | null;
   costLog: { at: number; usd: number }[];
+  /** Loop history per thread (see threadKey in server.ts), so side requests can't break a streak. */
+  threads: Map<string, ThreadState>;
+}
+
+export interface ThreadState {
   loop: LoopTracker;
-  lastFingerprint: Fingerprint | null;
+  last: Fingerprint | null;
 }
 
 export type Admission =
@@ -57,20 +62,19 @@ export class Breakers {
     const s: SessionState = {
       key, id: `${key}-${t.toString(36)}`, startedAt: t, lastSeenAt: t,
       spentUsd: 0, capSpendUsd: 0, savedUsd: 0, turns: 0, blocked: 0, lastTurnCostUsd: 0,
-      trip: null, costLog: [], lastFingerprint: null,
-      loop: new LoopTracker(Math.max(this.cfg.loop.windowSize, this.cfg.loop.identicalLoopThreshold)),
+      trip: null, costLog: [], threads: new Map(),
     };
     this.sessions.set(key, s);
     return s;
   }
 
   /** Decides whether a request may go upstream. */
-  admit(key: string): Admission {
+  admit(key: string, thread = ""): Admission {
     const s = this.session(key);
     s.lastSeenAt = this.now();
     let newlyTripped = false;
     if (!this.globalTrip && !s.trip) {
-      s.trip = this.evaluate(s);
+      s.trip = this.evaluate(s, thread);
       newlyTripped = s.trip !== null;
     }
     const trip = this.globalTrip ?? s.trip;
@@ -82,7 +86,7 @@ export class Breakers {
   }
 
   /** Records a finished response. Failed or cut-off responses skip the loop window. */
-  record(key: string, costUsd: number, fp: Fingerprint | null, countForLoop: boolean): SessionState {
+  record(key: string, costUsd: number, fp: Fingerprint | null, countForLoop: boolean, thread = ""): SessionState {
     const s = this.session(key);
     const t = this.now();
     s.lastSeenAt = t;
@@ -94,8 +98,9 @@ export class Breakers {
       s.costLog.push({ at: t, usd: costUsd });
     }
     if (countForLoop) {
-      s.loop.record(fp?.hash ?? null);
-      s.lastFingerprint = fp;
+      const t = this.thread(s, thread);
+      t.loop.record(fp?.hash ?? null);
+      t.last = fp;
     }
     return s;
   }
@@ -114,7 +119,7 @@ export class Breakers {
       const w = spend.warnAtFraction;
       if (s.capSpendUsd >= w * spend.maxSessionSpendUsd || this.burnRate(s) >= w * spend.maxBurnRatePerMinUsd) return "WARNING";
     }
-    if (loop.enabled && s.loop.streak() >= Math.max(2, loop.identicalLoopThreshold - 1)) return "WARNING";
+    if (loop.enabled && this.streak(s) >= Math.max(2, loop.identicalLoopThreshold - 1)) return "WARNING";
     return "HEALTHY";
   }
 
@@ -134,8 +139,7 @@ export class Breakers {
       s.trip = null;
       s.capSpendUsd = 0;
       s.costLog = [];
-      s.loop.clear();
-      s.lastFingerprint = null;
+      s.threads.clear();
     }
   }
 
@@ -147,12 +151,29 @@ export class Breakers {
     return [...this.sessions.values()];
   }
 
-  private evaluate(s: SessionState): Trip | null {
+  thread(s: SessionState, id: string): ThreadState {
+    let t = s.threads.get(id);
+    if (!t) {
+      t = { loop: new LoopTracker(Math.max(this.cfg.loop.windowSize, this.cfg.loop.identicalLoopThreshold)), last: null };
+      s.threads.set(id, t);
+    }
+    return t;
+  }
+
+  /** The longest current streak across the session's threads. */
+  streak(s: SessionState): number {
+    let max = 0;
+    for (const t of s.threads.values()) max = Math.max(max, t.loop.streak());
+    return max;
+  }
+
+  private evaluate(s: SessionState, thread: string): Trip | null {
     const { loop, spend } = this.cfg;
     const at = this.now();
-    const streak = s.loop.streak();
+    const t = s.threads.get(thread);
+    const streak = t?.loop.streak() ?? 0;
     if (loop.enabled && streak >= loop.identicalLoopThreshold) {
-      const what = s.lastFingerprint?.kind === "text" ? "identical output" : "identical tool call loop";
+      const what = t?.last?.kind === "text" ? "identical output" : "identical tool call loop";
       return { kind: "loop", detail: `${what} detected ${streak}x`, at };
     }
     if (!spend.enabled) return null;
