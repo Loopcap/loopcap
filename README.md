@@ -96,6 +96,10 @@ Settings live in [`loopcap.config.yaml`](loopcap.config.yaml). Prices live in [`
 
 To give each agent its own budget and loop history, send an `x-loopcap-session` header. Without one, all traffic shares a `default` session.
 
+## LoopCap Teams (coming soon)
+
+A hosted service for teams: everyone's agent spend in one place, monthly budgets per developer and per team, team-wide breaker settings, and Slack alerts. The client is built into this CLI and is **off unless you set `teams.url`** in `loopcap.config.yaml` and put a team token in `LOOPCAP_TEAM_TOKEN`. When it's on, it sends only token counts, costs, model names, timings and breaker events (see [`src/types/teams.ts`](src/types/teams.ts)). It never sends prompts, responses, tool calls or keys. If the service is down, your agents are unaffected.
+
 ## Architecture
 
 Every request passes the breakers first. If they allow it, the response streams through while LoopCap meters usage, records it and updates the dashboard.
@@ -124,6 +128,7 @@ flowchart LR
 LoopCap runs entirely on your machine.
 
 - **Local only.** The proxy and dashboard listen on `127.0.0.1`, so other machines on your network can't reach them. LoopCap warns at startup if you change this.
+- **Nothing is sent anywhere else** unless you turn on [LoopCap Teams](#loopcap-teams-coming-soon), which sends usage totals only.
 - **Requests are forwarded as sent,** except for the loop warning described in [Loops: nudge first, then stop](#loops-nudge-first-then-stop). Set `mode: stop` to turn it off.
 - **Keys are passed through, never kept.** `x-api-key` and `Authorization` headers go to the provider unchanged. They are never logged, stored or shown on the dashboard.
 - **What's stored.** `~/.loopcap/loopcap.db` (owner-only folder) holds token counts, costs, models, timings and fingerprints of tool calls. It never holds prompts, responses or keys. Change the location with `storage.path`.

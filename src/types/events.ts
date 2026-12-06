@@ -29,7 +29,7 @@ export type Health = "HEALTHY" | "WARNING" | "TRIPPED";
  */
 export type LoopMode = "nudge" | "stop" | "nudge-only";
 
-export type TripKind = "loop" | "session_cap" | "burn_rate" | "manual";
+export type TripKind = "loop" | "session_cap" | "burn_rate" | "manual" | "team_budget";
 
 export interface TripReason {
   kind: TripKind;

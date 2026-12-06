@@ -133,9 +133,9 @@ export class Breakers {
     return "HEALTHY";
   }
 
-  /** Manual kill switch. A null key trips every session. */
-  trip(key: string | null, detail: string): Trip {
-    const trip: Trip = { kind: "manual", detail, at: this.now() };
+  /** Manual kill switch (or a team policy). A null key trips every session. */
+  trip(key: string | null, detail: string, kind: Trip["kind"] = "manual"): Trip {
+    const trip: Trip = { kind, detail, at: this.now() };
     if (key === null) this.globalTrip = trip;
     else this.session(key).trip = trip;
     return trip;
@@ -151,6 +151,11 @@ export class Breakers {
       s.costLog = [];
       s.threads.clear();
     }
+  }
+
+  /** Clears the all-sessions trip only, leaving per-session state alone. */
+  clearGlobal(): void {
+    this.globalTrip = null;
   }
 
   get global(): Trip | null {
