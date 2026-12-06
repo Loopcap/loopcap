@@ -2,30 +2,22 @@
 
 Agent token FinOps and a circuit breaker for runaway loops. LoopCap is a local proxy between your AI agent and the LLM provider. It tracks spend as responses stream and stops an agent that is stuck repeating itself or burning past its budget.
 
-> **Status: v0.1 in development.** The proxy, breakers, CLI and dashboard work locally. Not yet published to npm.
+> **Status: v0.1, early release.** Tested with Claude Code. OpenAI support is implemented but has had less real-world testing.
 
 ## Quickstart
 
 Requires Node.js 24 LTS or later.
 
 ```bash
-# 1. Get the source
-git clone https://github.com/Loopcap/loopcap.git
-cd loopcap
+# Start the proxy (:4000) and dashboard (http://localhost:4001)
+npx loopcap start
 
-# 2. Install dependencies, build, and put the `loopcap` command on your PATH
-npm install && npm run build && npm link
-
-# 3. Write a default loopcap.config.yaml in the current directory
-loopcap init
-
-# 4. Start the proxy (:4000) and dashboard (http://localhost:4001)
-loopcap start
-
-# 5. In a second terminal: simulate a runaway loop. Uses a built-in
-#    simulator, never a real provider, so it costs nothing.
-loopcap demo
+# In a second terminal: watch the breaker catch a simulated runaway loop.
+# Uses a built-in simulator, never a real provider, so it costs nothing.
+npx loopcap demo
 ```
+
+Without a config file LoopCap uses the defaults below. To customize them, run `npx loopcap init` to write `loopcap.config.yaml` in the current directory, then edit it. To install the command permanently, run `npm install -g loopcap`.
 
 ## Point your agent at LoopCap
 
@@ -86,6 +78,13 @@ LoopCap runs on your machine and binds to `127.0.0.1`. API keys are forwarded to
 
 ## Development
 
+To run from source:
+
+```bash
+git clone https://github.com/Loopcap/loopcap.git
+cd loopcap
+```
+
 ```bash
 nvm use             # optional: picks the Node version in .nvmrc
 npm install         # install dependencies
@@ -94,7 +93,7 @@ npm test            # run unit tests
 npm run build       # build the CLI and dashboard into dist/
 ```
 
-`npm run demo` runs the demo straight from source. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
+`npm start` and `npm run demo` run straight from source. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
 
 ## License
 
