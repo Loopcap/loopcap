@@ -9,6 +9,8 @@ dist/
 .env.*
 .DS_Store
 
-# Personal agent notes and local settings
+# Local agent instructions and settings (not shared)
+CLAUDE.md
 CLAUDE.local.md
-.claude/settings.local.json
+AGENTS.md
+.claude/

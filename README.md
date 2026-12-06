@@ -89,7 +89,7 @@ npm test            # run unit tests
 npm run build       # build the CLI and dashboard into dist/
 ```
 
-`typecheck`, `test` and `build` will work once source code lands. Work happens on short-lived branches that merge into `main` through pull requests. Conventions for contributors and coding agents are in [`AGENTS.md`](AGENTS.md).
+`typecheck`, `test` and `build` will work once source code lands. Work happens on short-lived branches that merge into `main` through pull requests.
 
 ## License
 
