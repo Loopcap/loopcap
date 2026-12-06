@@ -16,6 +16,8 @@ const ConfigSchema = z.object({
     host: z.string().default("127.0.0.1"),
     proxyPort: port.default(4000),
     dashboardPort: port.default(4001),
+    /** Extra hostnames the dashboard answers to, e.g. a Docker service name. */
+    allowedHosts: z.array(z.string().min(1)).default([]),
   }).prefault({}),
   upstreams: z.object({
     anthropic: z.url().default("https://api.anthropic.com"),

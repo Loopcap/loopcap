@@ -3,6 +3,7 @@ server:
   host: 127.0.0.1        # loopback only: the proxy forwards your API keys
   proxyPort: 4000
   dashboardPort: 4001
+  allowedHosts: []       # extra hostnames the dashboard answers to (e.g. a Docker service name)
 
 upstreams:
   anthropic: https://api.anthropic.com
