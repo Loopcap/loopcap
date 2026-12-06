@@ -4,9 +4,9 @@ name: Release
 # package.json, publishes to npm with provenance, then creates a GitHub
 # release with generated notes.
 #
-# Authentication: npm trusted publishing (OIDC) once it is configured on
-# npmjs.com for this workflow. Until then, an NPM_TOKEN repository secret is
-# used if present.
+# Authentication: npm trusted publishing (OIDC), configured on npmjs.com for
+# this repository, workflow file and the "npm" environment. No npm token is
+# stored anywhere.
 on:
   push:
     tags: ["v*"]
@@ -33,8 +33,6 @@ jobs:
       # prepublishOnly runs typecheck, tests and build first.
       - name: Publish to npm
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Create GitHub release
         run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
         env:
