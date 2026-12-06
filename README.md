@@ -20,7 +20,7 @@ No agent handy? `npx loopcap demo` runs a simulated runaway loop and trips the b
 
 ## Configuration
 
-LoopCap runs with sensible defaults (see [Circuit breakers](#circuit-breakers)). To change them, run `npx loopcap init` to write `loopcap.config.yaml` in the current directory, then edit it. To install the command permanently, run `npm install -g loopcap`.
+LoopCap runs with sensible defaults (see [Circuit breakers](#circuit-breakers)). To change them, run `npx loopcap init` to write `loopcap.config.yaml` in the current directory, then edit it. To install the command permanently, run `npm install -g loopcap`, or on macOS and Linux `brew install loopcap/tap/loopcap`.
 
 ## Docker
 
