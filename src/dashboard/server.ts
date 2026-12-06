@@ -41,7 +41,16 @@ export function createDashboardApp({ config, engine, webDir }: DashboardOptions)
   const port = config.server.dashboardPort;
   const allowed = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
   const dir = webDir === undefined ? findWebDir() : webDir;
+  // DNS rebinding defence: a malicious site can point its own hostname at 127.0.0.1,
+  // making the browser treat this server as same-origin. Only answer to local names.
+  // Ports don't matter here: a rebinding attack always arrives under the attacker's hostname.
+  const hosts = new Set(["localhost", "127.0.0.1", "[::1]", config.server.host.toLowerCase()]);
   const app = new Hono();
+  app.use("*", async (c, next) => {
+    // The Node adapter builds the request URL from the Host header.
+    if (!hosts.has(new URL(c.req.url).hostname.toLowerCase())) return c.text("Forbidden host", 403);
+    await next();
+  });
 
   app.get("/api/state", (c) => c.json(engine.snapshot()));
 
@@ -114,11 +123,21 @@ export function createDashboardApp({ config, engine, webDir }: DashboardOptions)
   app.post("/api/reset", control("reset"));
 
   app.get("*", (c) => {
-    if (!dir) return c.html(MISSING_PAGE);
-    const rel = normalize(decodeURIComponent(new URL(c.req.url).pathname)).replace(/^[/\\]+/, "");
+    let path: string;
+    try {
+      path = decodeURIComponent(new URL(c.req.url).pathname);
+    } catch {
+      return c.text("Bad request", 400);
+    }
+    const rel = normalize(path).replace(/^[/\\]+/, "");
+    if (!dir) return extname(rel) ? c.text("Not found", 404) : c.html(MISSING_PAGE);
     let file = join(dir, rel);
     const inside = file === dir || file.startsWith(dir + sep);
-    if (!inside || !existsSync(file) || !statSync(file).isFile()) file = join(dir, "index.html");
+    if (!inside || !existsSync(file) || !statSync(file).isFile()) {
+      // A missing file (anything with an extension) is a 404; other paths are app routes.
+      if (extname(rel)) return c.text("Not found", 404);
+      file = join(dir, "index.html");
+    }
     const data = readFileSync(file);
     const type = TYPES[extname(file)] ?? "application/octet-stream";
     return new Response(data, { headers: { "content-type": type, ...(file.includes(`${sep}assets${sep}`) ? { "cache-control": "public, max-age=31536000, immutable" } : {}) } });

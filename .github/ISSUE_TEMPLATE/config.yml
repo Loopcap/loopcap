@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Loopcap/loopcap/security/advisories/new
+    about: Report privately. Please don't open a public issue.

@@ -25,7 +25,7 @@ sessions:
   idleTimeoutMinutes: 30      # a quiet session is closed after this
 
 storage:
-  path: .loopcap/loopcap.db
+  path: ~/.loopcap/loopcap.db   # token counts and costs only; never prompts or keys
 
 pricing:
   file: null              # path to a pricing.json that overrides the bundled table

@@ -72,9 +72,17 @@ flowchart LR
   P -->|streamed through| A
 ```
 
-## Privacy
+## Privacy and security
 
-LoopCap runs on your machine and binds to `127.0.0.1`. API keys are forwarded to the provider and are not meant to be logged or stored.
+LoopCap runs entirely on your machine.
+
+- **Local only.** The proxy and dashboard listen on `127.0.0.1`, so other machines on your network can't reach them. LoopCap warns at startup if you change this.
+- **Keys are passed through, never kept.** `x-api-key` and `Authorization` headers go to the provider unchanged. They are never logged, stored or shown on the dashboard.
+- **What's stored.** `~/.loopcap/loopcap.db` (owner-only folder) holds token counts, costs, models, timings and fingerprints of tool calls. It never holds prompts, responses or keys. Change the location with `storage.path`.
+- **What the dashboard shows.** The live view includes short previews of tool calls and responses, so you can see a loop. These stay in memory and are never written to disk.
+- **Browser protection.** The dashboard only answers to `localhost` and `127.0.0.1`, which blocks DNS-rebinding attacks. Trip and reset also require a request from the dashboard itself.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Development
 
@@ -93,7 +101,7 @@ npm test            # run unit tests
 npm run build       # build the CLI and dashboard into dist/
 ```
 
-`npm start` and `npm run demo` run straight from source. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
+`npm start` and `npm run demo` run straight from source. To release, bump the version in `package.json`, merge it, then push a matching tag (`git tag v0.1.1 && git push origin v0.1.1`); the release workflow publishes to npm with provenance and creates the GitHub release. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
 
 ## License
 

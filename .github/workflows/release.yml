@@ -1,20 +1,24 @@
 name: Release
 
-# Publishes to npm when a GitHub release is published. Uses npm trusted
-# publishing (OIDC), so no npm token is stored in the repository; the
-# trusted publisher must be configured on npmjs.com for this workflow.
+# Push a tag such as v0.1.1 to publish. The workflow checks the tag matches
+# package.json, publishes to npm with provenance, then creates a GitHub
+# release with generated notes.
+#
+# Authentication: npm trusted publishing (OIDC) once it is configured on
+# npmjs.com for this workflow. Until then, an NPM_TOKEN repository secret is
+# used if present.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
 
 permissions:
-  contents: read
-  id-token: write
+  contents: write   # create the GitHub release
+  id-token: write   # npm provenance and trusted publishing
 
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: npm
     steps:
       - uses: actions/checkout@v7
@@ -23,7 +27,14 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm ci
-      - name: Check the release tag matches package.json
-        run: test "v$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}"
-      # prepublishOnly runs typecheck, tests and build.
-      - run: npm publish --access public
+      - name: Check the tag matches package.json
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      # prepublishOnly runs typecheck, tests and build first.
+      - name: Publish to npm
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Create GitHub release
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
