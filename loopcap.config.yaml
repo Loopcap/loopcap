@@ -12,11 +12,11 @@ breakers:
   loop:
     enabled: true
     windowSize: 10        # recent turns kept per session
-    maxRepeats: 3         # identical consecutive turns that trip the breaker
+    identicalLoopThreshold: 3   # identical consecutive turns that trip the breaker
   spend:
     enabled: true
-    sessionCapUsd: 2.00
-    burnRateUsdPerMinute: 0.50
+    maxSessionSpendUsd: 2.00
+    maxBurnRatePerMinUsd: 0.75
     warnAtFraction: 0.8   # dashboard shows WARNING at this share of a cap
 
 sessions:
