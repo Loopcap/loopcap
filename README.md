@@ -46,7 +46,7 @@ Only `POST /v1/messages` and `POST /v1/chat/completions` are in scope for v0.1. 
 |---|---|---|
 | Identical loop | The same tool calls and arguments (or output) repeat in a row | 3 times |
 | Session cap | One session's spend passes the cap | $2.00 |
-| Burn rate | Spend per minute passes the limit | $0.50 |
+| Burn rate | Spend per minute passes the limit | $0.75 |
 
 A tripped breaker answers in the provider's own response format (SSE or JSON) with a message explaining why, so the client ends its turn cleanly. You can also trip or reset it from the dashboard. Dollar figures for "saved" spend are estimates.
 

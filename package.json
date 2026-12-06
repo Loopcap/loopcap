@@ -19,7 +19,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "tsx src/cli/index.ts start",
+    "dev": "tsx watch src/cli/index.ts start",
+    "start": "tsx src/cli/index.ts start",
+    "demo": "tsx src/cli/index.ts demo",
     "build": "npm run build:cli && npm run build:web",
     "build:cli": "tsup src/cli/index.ts --format esm --target node24 --out-dir dist/cli --clean",
     "build:web": "vite build --config web/vite.config.ts",
