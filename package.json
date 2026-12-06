@@ -1,6 +1,6 @@
 {
   "name": "loopcap",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local proxy that meters LLM token spend and trips a circuit breaker on runaway agent loops",
   "keywords": [
     "llm",

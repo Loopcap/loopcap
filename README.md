@@ -16,7 +16,7 @@ For OpenAI clients, set `OPENAI_BASE_URL=http://localhost:4000/v1` instead.
 
 No agent handy? `npx loopcap demo` runs a simulated runaway loop and trips the breaker in a few seconds, without calling any provider.
 
-> **Status: v0.1, early release.** Requires Node.js 24 LTS or later. **Only tested with Claude Code so far.** OpenAI Chat Completions support is implemented and checked against the official OpenAI SDK, but has not yet been tested with real OpenAI traffic. Reports from other agents are welcome.
+> **Status: v0.2, early release.** Requires Node.js 24 LTS or later. **Only tested with Claude Code so far.** OpenAI Chat Completions support is implemented and checked against the official OpenAI SDK, but has not yet been tested with real OpenAI traffic. Reports from other agents are welcome.
 
 ## Configuration
 
@@ -28,7 +28,7 @@ LoopCap runs with sensible defaults (see [Circuit breakers](#circuit-breakers)).
 docker run --rm -p 127.0.0.1:4000:4000 -p 127.0.0.1:4001:4001 -v loopcap:/data ghcr.io/loopcap/loopcap
 ```
 
-Keep the `127.0.0.1:` prefixes: a bare `-p 4000:4000` publishes the proxy to your whole network. The image runs as a non-root user and keeps its log in the `/data` volume. Images are published for amd64 and arm64 with each release, starting after v0.1.0.
+Keep the `127.0.0.1:` prefixes: a bare `-p 4000:4000` publishes the proxy to your whole network. The image runs as a non-root user and keeps its log in the `/data` volume. Images are published for amd64 and arm64 with each release, starting with v0.2.0.
 
 As a sidecar in Docker Compose, point the agent at the service name:
 
@@ -60,7 +60,7 @@ export ANTHROPIC_BASE_URL=http://localhost:4000
 export OPENAI_BASE_URL=http://localhost:4000/v1
 ```
 
-Only `POST /v1/messages` and `POST /v1/chat/completions` are in scope for v0.1. Tools that send requests from their own servers cannot reach a proxy on your `localhost`; check this for Cursor and other hosted editors.
+Only `POST /v1/messages` and `POST /v1/chat/completions` are metered. Tools that send requests from their own servers cannot reach a proxy on your `localhost`; check this for Cursor and other hosted editors.
 
 ## Circuit breakers
 
@@ -149,7 +149,7 @@ npm test            # run unit tests
 npm run build       # build the CLI and dashboard into dist/
 ```
 
-`npm start` and `npm run demo` run straight from source. To release, bump the version in `package.json`, merge it, then push a matching tag (`git tag v0.1.1 && git push origin v0.1.1`); the release workflow publishes to npm with provenance and creates the GitHub release. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
+`npm start` and `npm run demo` run straight from source. To release, bump the version in `package.json`, merge it, then push a matching tag (`git tag v0.2.1 && git push origin v0.2.1`); the release workflow publishes to npm with provenance, creates the GitHub release and pushes the Docker image. Then update the formula in [Loopcap/homebrew-tap](https://github.com/Loopcap/homebrew-tap) with the new tarball URL and checksum. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
 
 ## License
 
