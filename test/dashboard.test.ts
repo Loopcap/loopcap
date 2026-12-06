@@ -7,8 +7,9 @@ import { createProxyApp } from "../src/proxy/server.js";
 import { SseParser } from "../src/proxy/sse.js";
 import type { DashboardMessage, DashboardSnapshot, LoopCapEvent } from "../src/types/events.js";
 
+// These tests cover blocking; nudges are covered in nudge.test.ts.
 function setup() {
-  const config = parseConfig({});
+  const config = parseConfig({ breakers: { loop: { mode: "stop" } } });
   const engine = new Engine(config, loadPricing());
   let upstreamCalls = 0;
   const proxy = createProxyApp({ config, engine, fetch: async () => { upstreamCalls++; throw new Error("network is off"); } });
@@ -76,7 +77,7 @@ describe("snapshot", () => {
     const { engine, demo } = setup();
     await (await demo("a")).text();
     const snap = engine.snapshot();
-    expect(snap.limits).toEqual({ maxSessionSpendUsd: 2, maxBurnRatePerMinUsd: 0.75, identicalLoopThreshold: 3, warnAtFraction: 0.8 });
+    expect(snap.limits).toEqual({ maxSessionSpendUsd: 2, maxBurnRatePerMinUsd: 0.75, identicalLoopThreshold: 3, loopMode: "stop", stopAfter: 3, warnAtFraction: 0.8 });
     expect(snap.globalTrip).toBeNull();
     expect(snap.recent.some((e) => e.type === "turn")).toBe(true);
     const s = snap.sessions[0];

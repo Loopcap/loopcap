@@ -109,17 +109,27 @@ export function createProxyApp({ config, engine, fetch: send = (input, init) => 
 
     // OpenAI only reports streaming usage when asked. Ask, then hide the extra chunk.
     const strip = name === "openai" && stream && !clientWantsUsage;
-    const outbound = strip
-      ? JSON.stringify({ ...body, stream_options: { ...(body.stream_options ?? {}), include_usage: true } })
-      : text;
+    const nudge = admission.nudge;
+    let outbound = text;
+    let nudgedAt = 0;
+    if (strip || nudge) {
+      // Re-parse so edits never touch the original object, then re-serialize once.
+      const edited = JSON.parse(text) as Record<string, unknown> & RequestBody;
+      if (strip) edited.stream_options = { ...(body.stream_options ?? {}), include_usage: true };
+      if (nudge && provider.injectNudge(edited, engine.nudgeText(nudge))) {
+        engine.nudged(admission, nudge, name, model);
+        nudgedAt = nudge.streak;
+      }
+      outbound = JSON.stringify(edited);
+    }
 
     const started = performance.now();
-    const demo = req.headers.get(DEMO_HEADER) === "1";
+    const demo = req.headers.get(DEMO_HEADER) === "1" || req.headers.get(DEMO_HEADER) === "listens";
     let res: Response;
     try {
       // Demo requests are answered by the built-in simulator and never reach `send`.
       res = demo
-        ? simulateUpstream(name, JSON.parse(outbound) as RequestBody, req.signal)
+        ? simulateUpstream(name, JSON.parse(outbound) as RequestBody, req.headers.get(DEMO_HEADER) === "listens", req.signal)
         : await send(upstreamUrl(name, new URL(req.url)), {
             method: "POST", headers: requestHeaders(req.headers), body: outbound, signal: req.signal, redirect: "manual",
           });
@@ -130,6 +140,7 @@ export function createProxyApp({ config, engine, fetch: send = (input, init) => 
     const finish = (turn: Turn, complete: boolean) =>
       engine.complete({ key, provider: name, requestModel: model, thread, turn, status: res.status, latencyMs: performance.now() - started, complete });
     const headers = responseHeaders(res.headers);
+    if (nudgedAt) headers.set("x-loopcap-nudged", String(nudgedAt));
 
     const isSse = res.headers.get("content-type")?.includes("text/event-stream") ?? false;
     if (res.ok && isSse && res.body) {

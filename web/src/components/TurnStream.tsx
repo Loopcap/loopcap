@@ -60,6 +60,20 @@ function Row({ e }: { e: LoopCapEvent }) {
           <td className={TD} colSpan={7}>↻ Reset {e.session === null ? "(all sessions)" : ""}</td>
         </tr>
       );
+    case "nudge":
+      return (
+        <tr className="border-t border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <td className={TD}>{time(e.at)}</td>
+          <td className={TD}>{e.provider}</td>
+          <td className={`${TD} font-mono`}>{e.model}</td>
+          <td className={TD} colSpan={4}>
+            ↪ Nudged the agent: same call {e.streak}x
+            {e.stopAfter !== null ? `, blocks at ${e.stopAfter}` : ""}
+            <div className="truncate font-mono text-xs opacity-80" title={e.preview}>{e.preview}</div>
+          </td>
+          <td className={TD}>×{e.streak}</td>
+        </tr>
+      );
     case "warning":
       return (
         <tr className="border-t border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">

@@ -59,8 +59,8 @@ const toolUse = (n: number) =>
   ] as { type: string }[]);
 
 describe("Anthropic proxy", () => {
-  it("streams SSE unchanged, then trips on the third identical tool call", async () => {
-    const { app, engine, calls, turns, events } = setup({}, (n) =>
+  it("streams SSE unchanged, then trips on the third identical tool call (mode: stop)", async () => {
+    const { app, engine, calls, turns, events } = setup({ breakers: { loop: { mode: "stop" } } }, (n) =>
       new Response(trickle(toolUse(n)), { headers: { "content-type": "text/event-stream" } }));
     const send = () =>
       app.request("/v1/messages", {
@@ -178,7 +178,7 @@ describe("loop detection with real agent traffic", () => {
 
   it("ignores description changes and side requests that offer different tools", async () => {
     let next: () => Response = () => bashTurn(0);
-    const { app, calls } = setup({}, () => next());
+    const { app, calls } = setup({ breakers: { loop: { mode: "stop" } } }, () => next());
     const agent = (n: number) => { next = () => bashTurn(n); return app.request("/v1/messages", { method: "POST", body: JSON.stringify({ model: "claude-haiku-5-5", tools: [{ name: "Bash" }, { name: "Read" }], messages: [] }) }); };
     const side = () => { next = sideTurn; return app.request("/v1/messages", { method: "POST", body: JSON.stringify({ model: "claude-haiku-5-5", messages: [] }) }); };
 

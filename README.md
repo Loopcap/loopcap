@@ -66,9 +66,27 @@ Only `POST /v1/messages` and `POST /v1/chat/completions` are in scope for v0.1. 
 
 | Breaker | Trips when | Default |
 |---|---|---|
-| Identical loop | The same tool calls and arguments (or output) repeat in a row | 3 times |
+| Identical loop | The same tool calls and arguments (or output) repeat in a row | Warns the agent at 3, blocks after 5 |
 | Session cap | One session's spend passes the cap | $2.00 |
 | Burn rate | Spend per minute passes the limit | $0.75 |
+
+### Loops: nudge first, then stop
+
+When an agent repeats the same call 3 times in a row, LoopCap lets its next request through but adds a short note at the end:
+
+> [LoopCap] Loop warning: your last 3 responses made the identical tool call Bash({"command":"npm test"}). Repeating it is unlikely to change the result. Try a different approach, or stop and tell the user what is blocking you. If you repeat it 2 more times, LoopCap will stop this session until the user resets it.
+
+Most agents take the hint and change course, which also lets legitimate repetition (polling a CI run, say) carry on. If the agent keeps going, LoopCap blocks the request after the 5th identical call, as for the other breakers.
+
+```yaml
+breakers:
+  loop:
+    identicalLoopThreshold: 3   # warn from this many identical calls
+    mode: nudge                 # nudge | stop | nudge-only
+    stopAfter: 7                # nudge mode: block after this many (default 5)
+```
+
+`mode: stop` blocks at the threshold without warning (the v0.1 behavior); `mode: nudge-only` never blocks for loops. The note is the only change LoopCap ever makes to a request. It goes after everything the agent sent, so prompt caching keeps working, and each one shows on the dashboard.
 
 Loop detection compares tool calls by name and arguments, ignoring key order and free-text fields listed in `ignoreArgKeys` (default: `description`). Requests are grouped by the tools they offer, so an agent's side requests (titles, summaries) don't interrupt a streak.
 
@@ -106,6 +124,7 @@ flowchart LR
 LoopCap runs entirely on your machine.
 
 - **Local only.** The proxy and dashboard listen on `127.0.0.1`, so other machines on your network can't reach them. LoopCap warns at startup if you change this.
+- **Requests are forwarded as sent,** except for the loop warning described in [Loops: nudge first, then stop](#loops-nudge-first-then-stop). Set `mode: stop` to turn it off.
 - **Keys are passed through, never kept.** `x-api-key` and `Authorization` headers go to the provider unchanged. They are never logged, stored or shown on the dashboard.
 - **What's stored.** `~/.loopcap/loopcap.db` (owner-only folder) holds token counts, costs, models, timings and fingerprints of tool calls. It never holds prompts, responses or keys. Change the location with `storage.path`.
 - **What the dashboard shows.** The live view includes short previews of tool calls and responses, so you can see a loop. These stay in memory and are never written to disk.

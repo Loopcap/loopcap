@@ -1,7 +1,10 @@
 import { formatSse } from "./sse.js";
 import type { ProviderName } from "./types.js";
 
-/** Header that routes a metered request to the built-in simulated upstream. */
+/**
+ * Header that routes a metered request to the built-in simulated upstream.
+ * "1": an agent that ignores LoopCap's loop warnings. "listens": one that heeds them.
+ */
 export const DEMO_HEADER = "x-loopcap-demo";
 
 const TOOL_NAME = "bash";
@@ -28,6 +31,28 @@ function paced(frames: string[], signal?: AbortSignal | null): ReadableStream<Ui
 
 const sse = (stream: ReadableStream<Uint8Array>) =>
   new Response(stream, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" } });
+
+const GIVE_UP = "The tests fail the same way every time, so running them again won't help. " +
+  "Stopping here: test/auth.test.ts expects a TEST_DB_URL environment variable that isn't set. Can you set it, or tell me which database to use?";
+// A heeded warning ends the turn with a short answer, so it costs much less than a tool call.
+const GIVE_UP_OUTPUT_TOKENS = 120;
+
+function anthropicText(stream: boolean, signal?: AbortSignal | null): Response {
+  const model = "claude-sonnet-5-5";
+  const usage = { input_tokens: INPUT_TOKENS, output_tokens: GIVE_UP_OUTPUT_TOKENS };
+  if (!stream) {
+    return Response.json({ id: "msg_sim", type: "message", role: "assistant", model, stop_reason: "end_turn", content: [{ type: "text", text: GIVE_UP }], usage });
+  }
+  const ev = (e: { type: string; [k: string]: unknown }) => formatSse(e.type, e);
+  return sse(paced([
+    ev({ type: "message_start", message: { id: "msg_sim", type: "message", role: "assistant", model, content: [], usage: { ...usage, output_tokens: 1 } } }),
+    ev({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+    ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: GIVE_UP } }),
+    ev({ type: "content_block_stop", index: 0 }),
+    ev({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: GIVE_UP_OUTPUT_TOKENS } }),
+    ev({ type: "message_stop" }),
+  ], signal));
+}
 
 function anthropic(stream: boolean, signal?: AbortSignal | null): Response {
   const model = "claude-sonnet-5-5";
@@ -81,10 +106,17 @@ function openai(stream: boolean, includeUsage: boolean, signal?: AbortSignal | n
 }
 
 /**
- * The offline upstream behind `x-loopcap-demo: 1`. It answers the same tool call
- * every time and never touches the network.
+ * The offline upstream behind the demo header. It answers the same tool call every
+ * time (unless it listens and was warned) and never touches the network.
  */
-export function simulateUpstream(name: ProviderName, body: { stream?: unknown; stream_options?: { include_usage?: unknown } | null }, signal?: AbortSignal | null): Response {
+export function simulateUpstream(
+  name: ProviderName,
+  body: { stream?: unknown; stream_options?: { include_usage?: unknown } | null; messages?: unknown },
+  listens = false,
+  signal?: AbortSignal | null,
+): Response {
   const stream = body.stream === true;
+  const warned = Array.isArray(body.messages) && JSON.stringify(body.messages.at(-1) ?? null).includes("[LoopCap] Loop warning");
+  if (listens && warned && name === "anthropic") return anthropicText(stream, signal);
   return name === "anthropic" ? anthropic(stream, signal) : openai(stream, body.stream_options?.include_usage === true, signal);
 }

@@ -47,6 +47,9 @@ function foldEvent(snap: DashboardSnapshot, e: LoopCapEvent): DashboardSnapshot 
       ),
     };
   }
+  if (e.type === "nudge") {
+    return { ...snap, sessions: snap.sessions.map((s) => (s.id === e.session ? { ...s, nudges: s.nudges + 1, lastSeenAt: e.at } : s)) };
+  }
   return snap; // trip/reset are followed by a fresh snapshot
 }
 
@@ -99,7 +102,7 @@ export function useLoopCap(): LoopCapState {
           const e = msg.event;
           // A new session isn't in the last snapshot yet; fetch one now rather than
           // waiting up to 2 s for the next, so its first turn appears immediately.
-          if ((e.type === "turn" || e.type === "blocked") && !known.current.has(e.session)) void refresh();
+          if ((e.type === "turn" || e.type === "blocked" || e.type === "nudge") && !known.current.has(e.session)) void refresh();
           setSnapshot((s) => (s ? foldEvent(s, e) : s));
           setEvents((list) => [...list, e].slice(-MAX_EVENTS));
         }
