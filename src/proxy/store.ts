@@ -15,7 +15,8 @@ export class Store {
   private readonly insertTrip: StatementSync;
 
   constructor(path: string) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+    // Owner-only: the log reveals which models you use and what you spend.
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new Database(path);
     this.db.exec(`
       PRAGMA journal_mode = WAL;

@@ -89,3 +89,11 @@ describe("config", () => {
     expect(loadConfig("loopcap.config.yaml")).toEqual(parseConfig({}));
   });
 });
+
+describe("storage path", () => {
+  it("defaults to the home directory and expands ~", async () => {
+    const { homedir } = await import("node:os");
+    expect(parseConfig({}).storage.path).toBe(`${homedir()}/.loopcap/loopcap.db`);
+    expect(parseConfig({ storage: { path: "data/x.db" } }).storage.path).toBe("data/x.db");
+  });
+});

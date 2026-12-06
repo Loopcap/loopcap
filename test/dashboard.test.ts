@@ -154,3 +154,32 @@ describe("dashboard API", () => {
     await reader.cancel();
   }, 10_000);
 });
+
+describe("dashboard host check", () => {
+  it("refuses requests whose Host is not a local name (DNS rebinding)", async () => {
+    const { createDashboardApp } = await import("../src/dashboard/server.js");
+    const { Engine } = await import("../src/proxy/engine.js");
+    const { loadPricing } = await import("../src/proxy/pricing.js");
+    const { parseConfig } = await import("../src/proxy/config.js");
+    const config = parseConfig({});
+    const app = createDashboardApp({ config, engine: new Engine(config, loadPricing()) });
+    expect((await app.request("http://evil.example:4001/api/state", { headers: { host: "evil.example:4001" } })).status).toBe(403);
+    expect((await app.request("http://localhost:4001/api/state", { headers: { host: "localhost:4001" } })).status).toBe(200);
+    expect((await app.request("http://127.0.0.1:4001/api/state", { headers: { host: "127.0.0.1:4001" } })).status).toBe(200);
+  });
+});
+
+describe("dashboard static files", () => {
+  it("404s missing files but falls back to the app for routes", async () => {
+    const { createDashboardApp } = await import("../src/dashboard/server.js");
+    const { Engine } = await import("../src/proxy/engine.js");
+    const { loadPricing } = await import("../src/proxy/pricing.js");
+    const { parseConfig } = await import("../src/proxy/config.js");
+    const config = parseConfig({});
+    const app = createDashboardApp({ config, engine: new Engine(config, loadPricing()) });
+    const route = await app.request("/sessions/x");
+    const missing = await app.request("/assets/nope.js");
+    const bad = await app.request("/%E0%A4%A");
+    expect([route.status, missing.status, bad.status]).toEqual([200, 404, 400]);
+  });
+});

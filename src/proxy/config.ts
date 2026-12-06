@@ -1,6 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
+
+/** Expands a leading "~" to the home directory. Other relative paths stay relative to the working directory. */
+export function expandHome(p: string): string {
+  return p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p;
+}
 
 const port = z.number().int().min(0).max(65535);
 
@@ -33,7 +40,8 @@ const ConfigSchema = z.object({
     idleTimeoutMinutes: z.number().positive().default(30),
   }).prefault({}),
   storage: z.object({
-    path: z.string().min(1).default(".loopcap/loopcap.db"),
+    // In the home directory by default, so running LoopCap never clutters a project folder.
+    path: z.string().min(1).default("~/.loopcap/loopcap.db").transform(expandHome),
   }).prefault({}),
   pricing: z.object({
     file: z.string().nullable().default(null),

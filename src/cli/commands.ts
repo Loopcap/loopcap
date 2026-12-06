@@ -103,7 +103,10 @@ function ticker(run: Running): () => void {
 }
 
 function printEndpoints(config: Config, run: Running): void {
-  console.log(`LoopCap is running.\n  Dashboard: ${run.dashboard.url}\n\nPoint your agent at the proxy:\n  export ANTHROPIC_BASE_URL=http://localhost:${config.server.proxyPort}\n  export OPENAI_BASE_URL=http://localhost:${config.server.proxyPort}/v1\n`);
+  if (!["127.0.0.1", "localhost", "::1"].includes(config.server.host)) {
+    console.warn(`Warning: listening on ${config.server.host}, not loopback. Other machines on your network may reach the proxy and dashboard.\n`);
+  }
+  console.log(`LoopCap is running.\n  Dashboard: ${run.dashboard.url}\n  Log: ${config.storage.path}\n\nPoint your agent at the proxy:\n  export ANTHROPIC_BASE_URL=http://localhost:${config.server.proxyPort}\n  export OPENAI_BASE_URL=http://localhost:${config.server.proxyPort}/v1\n`);
 }
 
 export async function start(configPath?: string): Promise<number> {

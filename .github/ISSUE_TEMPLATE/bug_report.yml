@@ -1,0 +1,40 @@
+name: Bug report
+description: Something in LoopCap doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security issue?** Don't file it here. See [SECURITY.md](https://github.com/Loopcap/loopcap/blob/main/SECURITY.md).
+        Remove API keys, prompts and other private data from anything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. npx loopcap start\n2. ..."
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Agent or client
+      placeholder: Claude Code 2.1, OpenAI Python SDK 2.x, LangGraph, ...
+  - type: input
+    id: versions
+    attributes:
+      label: LoopCap, Node.js and OS versions
+      placeholder: loopcap 0.1.0, Node 24.23, macOS 27
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Terminal output
+      description: From the loopcap start terminal. Check it contains no keys or prompts.
+      render: text

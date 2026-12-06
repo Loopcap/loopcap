@@ -1,23 +1,26 @@
 # LoopCap
 
-Agent token FinOps and a circuit breaker for runaway loops. LoopCap is a local proxy between your AI agent and the LLM provider. It tracks spend as responses stream and stops an agent that is stuck repeating itself or burning past its budget.
+**Stop runaway AI agents before they burn your budget.** LoopCap is a local proxy between your agent and Anthropic or OpenAI. It meters token spend live and trips a circuit breaker when an agent loops on the same tool call or passes its spend cap.
 
-> **Status: v0.1, early release.** Tested with Claude Code. OpenAI support is implemented but has had less real-world testing.
+![LoopCap dashboard: an agent repeats the same bash call three times, the breaker trips, and the fourth request is blocked](docs/demo.gif)
 
-## Quickstart
-
-Requires Node.js 24 LTS or later.
+<sub>Recorded from <code>npx loopcap demo</code>: a simulated agent loops on <code>npm test</code> and LoopCap blocks the 4th call.</sub>
 
 ```bash
-# Start the proxy (:4000) and dashboard (http://localhost:4001)
-npx loopcap start
-
-# In a second terminal: watch the breaker catch a simulated runaway loop.
-# Uses a built-in simulator, never a real provider, so it costs nothing.
-npx loopcap demo
+npx loopcap start                                 # proxy on :4000, dashboard on http://localhost:4001
+export ANTHROPIC_BASE_URL=http://localhost:4000   # in your agent's terminal
+claude                                            # Claude Code, or any Anthropic SDK client
 ```
 
-Without a config file LoopCap uses the defaults below. To customize them, run `npx loopcap init` to write `loopcap.config.yaml` in the current directory, then edit it. To install the command permanently, run `npm install -g loopcap`.
+For OpenAI clients, set `OPENAI_BASE_URL=http://localhost:4000/v1` instead.
+
+No agent handy? `npx loopcap demo` runs a simulated runaway loop and trips the breaker in a few seconds, without calling any provider.
+
+> **Status: v0.1, early release.** Requires Node.js 24 LTS or later. **Only tested with Claude Code so far.** OpenAI Chat Completions support is implemented and checked against the official OpenAI SDK, but has not yet been tested with real OpenAI traffic. Reports from other agents are welcome.
+
+## Configuration
+
+LoopCap runs with sensible defaults (see [Circuit breakers](#circuit-breakers)). To change them, run `npx loopcap init` to write `loopcap.config.yaml` in the current directory, then edit it. To install the command permanently, run `npm install -g loopcap`.
 
 ## Point your agent at LoopCap
 
@@ -72,9 +75,17 @@ flowchart LR
   P -->|streamed through| A
 ```
 
-## Privacy
+## Privacy and security
 
-LoopCap runs on your machine and binds to `127.0.0.1`. API keys are forwarded to the provider and are not meant to be logged or stored.
+LoopCap runs entirely on your machine.
+
+- **Local only.** The proxy and dashboard listen on `127.0.0.1`, so other machines on your network can't reach them. LoopCap warns at startup if you change this.
+- **Keys are passed through, never kept.** `x-api-key` and `Authorization` headers go to the provider unchanged. They are never logged, stored or shown on the dashboard.
+- **What's stored.** `~/.loopcap/loopcap.db` (owner-only folder) holds token counts, costs, models, timings and fingerprints of tool calls. It never holds prompts, responses or keys. Change the location with `storage.path`.
+- **What the dashboard shows.** The live view includes short previews of tool calls and responses, so you can see a loop. These stay in memory and are never written to disk.
+- **Browser protection.** The dashboard only answers to `localhost` and `127.0.0.1`, which blocks DNS-rebinding attacks. Trip and reset also require a request from the dashboard itself.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Development
 
@@ -93,7 +104,7 @@ npm test            # run unit tests
 npm run build       # build the CLI and dashboard into dist/
 ```
 
-`npm start` and `npm run demo` run straight from source. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
+`npm start` and `npm run demo` run straight from source. To release, bump the version in `package.json`, merge it, then push a matching tag (`git tag v0.1.1 && git push origin v0.1.1`); the release workflow publishes to npm with provenance and creates the GitHub release. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
 
 ## License
 
