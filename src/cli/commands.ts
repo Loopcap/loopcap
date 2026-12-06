@@ -103,7 +103,8 @@ function ticker(run: Running): () => void {
 }
 
 function printEndpoints(config: Config, run: Running): void {
-  if (!["127.0.0.1", "localhost", "::1"].includes(config.server.host)) {
+  // In the official image, all-interfaces binding is expected; exposure is set by `docker run -p`.
+  if (!process.env.LOOPCAP_CONTAINER && !["127.0.0.1", "localhost", "::1"].includes(config.server.host)) {
     console.warn(`Warning: listening on ${config.server.host}, not loopback. Other machines on your network may reach the proxy and dashboard.\n`);
   }
   console.log(`LoopCap is running.\n  Dashboard: ${run.dashboard.url}\n  Log: ${config.storage.path}\n\nPoint your agent at the proxy:\n  export ANTHROPIC_BASE_URL=http://localhost:${config.server.proxyPort}\n  export OPENAI_BASE_URL=http://localhost:${config.server.proxyPort}/v1\n`);

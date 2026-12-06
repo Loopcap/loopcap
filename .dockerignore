@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.github
+.loopcap
+docs
+*.db
+*.db-*
+.env
+.env.*
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude

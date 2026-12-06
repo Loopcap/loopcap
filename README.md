@@ -22,6 +22,32 @@ No agent handy? `npx loopcap demo` runs a simulated runaway loop and trips the b
 
 LoopCap runs with sensible defaults (see [Circuit breakers](#circuit-breakers)). To change them, run `npx loopcap init` to write `loopcap.config.yaml` in the current directory, then edit it. To install the command permanently, run `npm install -g loopcap`.
 
+## Docker
+
+```bash
+docker run --rm -p 127.0.0.1:4000:4000 -p 127.0.0.1:4001:4001 -v loopcap:/data ghcr.io/loopcap/loopcap
+```
+
+Keep the `127.0.0.1:` prefixes: a bare `-p 4000:4000` publishes the proxy to your whole network. The image runs as a non-root user and keeps its log in the `/data` volume. Images are published for amd64 and arm64 with each release, starting after v0.1.0.
+
+As a sidecar in Docker Compose, point the agent at the service name:
+
+```yaml
+services:
+  loopcap:
+    image: ghcr.io/loopcap/loopcap
+    ports: ["127.0.0.1:4001:4001"]   # dashboard on the host
+    volumes: [loopcap:/data]
+  agent:
+    build: .
+    environment:
+      ANTHROPIC_BASE_URL: http://loopcap:4000
+volumes:
+  loopcap:
+```
+
+To change settings, mount your own config at `/etc/loopcap/loopcap.config.yaml`. Keep `server.host: 0.0.0.0` in it, or the container won't be reachable.
+
 ## Point your agent at LoopCap
 
 Set the variable for your provider in the terminal where the agent runs. Your API key stays where it is.

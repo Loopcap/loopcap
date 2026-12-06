@@ -44,7 +44,7 @@ export function createDashboardApp({ config, engine, webDir }: DashboardOptions)
   // DNS rebinding defence: a malicious site can point its own hostname at 127.0.0.1,
   // making the browser treat this server as same-origin. Only answer to local names.
   // Ports don't matter here: a rebinding attack always arrives under the attacker's hostname.
-  const hosts = new Set(["localhost", "127.0.0.1", "[::1]", config.server.host.toLowerCase()]);
+  const hosts = new Set(["localhost", "127.0.0.1", "[::1]", config.server.host, ...config.server.allowedHosts].map((h) => h.toLowerCase()));
   const app = new Hono();
   app.use("*", async (c, next) => {
     // The Node adapter builds the request URL from the Host header.

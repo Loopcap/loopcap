@@ -1,0 +1,10 @@
+# Container defaults. Inside a container LoopCap must listen on all interfaces;
+# keep it private by publishing ports to the host's loopback only:
+#   docker run -p 127.0.0.1:4000:4000 -p 127.0.0.1:4001:4001 ghcr.io/loopcap/loopcap
+server:
+  host: 0.0.0.0
+  proxyPort: 4000
+  dashboardPort: 4001
+  allowedHosts: [loopcap]   # the usual Compose service name
+storage:
+  path: /data/loopcap.db
