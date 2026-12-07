@@ -117,7 +117,7 @@ One dashboard for your whole team's agent spend: monthly budgets per developer a
 
 <sub>Shown with made-up demo data.</sub>
 
-**[Start a 14-day free trial →](https://buy.polar.sh/polar_cl_4lSIl59oTzDlYalYXzwN30sj7eiAhb7JoF1HA2m4kQm)** $12 per developer per month, or $120 per year. Billing is handled by [Polar](https://polar.sh).
+**[Start a 14-day free trial →](https://buy.polar.sh/polar_cl_4lSIl59oTzDlYalYXzwN30sj7eiAhb7JoF1HA2m4kQm)** $12 per developer per month, or $120 per year. Billing is handled by [Polar](https://polar.sh). See the [Terms of Service](https://loopcap-teams.fly.dev/terms) and [Privacy Policy](https://loopcap-teams.fly.dev/privacy).
 
 The client is built into this CLI and is **off unless you set `teams.url`** in `loopcap.config.yaml` and put a team token in `LOOPCAP_TEAM_TOKEN`. It sends only token counts, costs, model names, timings and breaker events ([the full list](src/types/teams.ts)), never prompts, responses, tool calls or keys. If the service is down, your agents are unaffected.
 
