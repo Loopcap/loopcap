@@ -1,10 +1,16 @@
 # LoopCap
 
-**Stop runaway AI agents before they burn your budget.** LoopCap is a local proxy between your agent and Anthropic or OpenAI. It meters token spend live and trips a circuit breaker when an agent loops on the same tool call or passes its spend cap.
+[![npm](https://img.shields.io/npm/v/loopcap)](https://www.npmjs.com/package/loopcap)
+[![CI](https://github.com/Loopcap/loopcap/actions/workflows/ci.yml/badge.svg)](https://github.com/Loopcap/loopcap/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-![LoopCap dashboard: an agent repeats the same bash call three times, the breaker trips, and the fourth request is blocked](docs/demo.gif)
+**Stop runaway AI agents before they burn your budget.**
 
-<sub>Recorded from <code>npx loopcap demo</code>: a simulated agent loops on <code>npm test</code> and LoopCap blocks the 4th call.</sub>
+LoopCap is a local proxy between your coding agent and Anthropic or OpenAI. It shows what every request costs, warns an agent that's stuck repeating itself, and stops it if it keeps going.
+
+![LoopCap dashboard: an agent repeats the same tool call, LoopCap warns it, then blocks the session](docs/demo.gif)
+
+## Quickstart
 
 ```bash
 npx loopcap start                                 # proxy on :4000, dashboard on http://localhost:4001
@@ -12,25 +18,78 @@ export ANTHROPIC_BASE_URL=http://localhost:4000   # in your agent's terminal
 claude                                            # Claude Code, or any Anthropic SDK client
 ```
 
-For OpenAI clients, set `OPENAI_BASE_URL=http://localhost:4000/v1` instead.
+Using an OpenAI client? Set `OPENAI_BASE_URL=http://localhost:4000/v1` instead. Your API key stays where it is.
 
-No agent handy? `npx loopcap demo` runs a simulated runaway loop and trips the breaker in a few seconds, without calling any provider.
+> **Early release (v0.2).** Needs Node.js 24 or later. **Only tested with Claude Code so far.** OpenAI support is built and checked against the official OpenAI SDK, but hasn't been tested with real OpenAI traffic yet. Reports from other agents are welcome.
 
-> **Status: v0.2, early release.** Requires Node.js 24 LTS or later. **Only tested with Claude Code so far.** OpenAI Chat Completions support is implemented and checked against the official OpenAI SDK, but has not yet been tested with real OpenAI traffic. Reports from other agents are welcome.
+## Try it in 10 seconds
+
+No agent or API key needed: the demo runs two simulated agents against LoopCap and never calls a provider.
+
+```bash
+npx loopcap demo
+```
+
+![Terminal running npx loopcap demo: one agent takes LoopCap's warning and stops, the other keeps looping and gets blocked](docs/terminal.gif)
+
+## How it works
+
+Every request passes three circuit breakers before it reaches the provider:
+
+| Breaker | Trips when | Default |
+|---|---|---|
+| **Loop** | The same tool call (or output) repeats in a row | Warn at 3, block after 5 |
+| **Session cap** | One session's spend passes the cap | $2.00 |
+| **Burn rate** | Spend per minute passes the limit | $0.75 |
+
+**Loops get a warning first.** On the 3rd identical call, LoopCap adds a short note to the agent's next request:
+
+> [LoopCap] Loop warning: your last 3 responses made the identical tool call Bash({"command":"npm test"}). Repeating it is unlikely to change the result. Try a different approach, or stop and tell the user what is blocking you. If you repeat it 2 more times, LoopCap will stop this session until the user resets it.
+
+Most agents take the hint, and legitimate repetition (like polling a CI run) can carry on. If the agent keeps going, LoopCap blocks it after the 5th identical call. A blocked request gets a normal response in the provider's own format explaining why, so the agent ends its turn cleanly instead of crashing. Reset it from the dashboard to continue.
+
+## Install
+
+| Method | Command |
+|---|---|
+| npx (no install) | `npx loopcap start` |
+| npm | `npm install -g loopcap` |
+| Homebrew | `brew install loopcap/tap/loopcap` |
+| Docker | `docker run --rm -p 127.0.0.1:4000:4000 -p 127.0.0.1:4001:4001 -v loopcap:/data ghcr.io/loopcap/loopcap` |
+
+With Docker, keep the `127.0.0.1:` prefixes: a bare `-p 4000:4000` exposes the proxy to your whole network.
 
 ## Configuration
 
-LoopCap runs with sensible defaults (see [Circuit breakers](#circuit-breakers)). To change them, run `npx loopcap init` to write `loopcap.config.yaml` in the current directory, then edit it. To install the command permanently, run `npm install -g loopcap`, or on macOS and Linux `brew install loopcap/tap/loopcap`.
+LoopCap works with no config. To change the defaults, run `npx loopcap init` to create `loopcap.config.yaml`, then edit it:
 
-## Docker
-
-```bash
-docker run --rm -p 127.0.0.1:4000:4000 -p 127.0.0.1:4001:4001 -v loopcap:/data ghcr.io/loopcap/loopcap
+```yaml
+breakers:
+  loop:
+    identicalLoopThreshold: 3   # warn from this many identical calls
+    mode: nudge                 # nudge | stop (block without warning) | nudge-only (never block)
+    stopAfter: 7                # block after this many (default 5)
+  spend:
+    maxSessionSpendUsd: 2.00
+    maxBurnRatePerMinUsd: 0.75
 ```
 
-Keep the `127.0.0.1:` prefixes: a bare `-p 4000:4000` publishes the proxy to your whole network. The image runs as a non-root user and keeps its log in the `/data` volume. Images are published for amd64 and arm64 with each release, starting with v0.2.0.
+<details>
+<summary><b>More options</b></summary>
 
-As a sidecar in Docker Compose, point the agent at the service name:
+- **Separate budgets per agent:** send an `x-loopcap-session` header. Without one, all traffic shares a `default` session.
+- **Free-text arguments:** loop detection compares tool calls by name and arguments, ignoring key order and fields listed in `ignoreArgKeys` (default: `description`). Requests are grouped by the tools they offer, so side requests (titles, summaries) don't break a streak.
+- **Prices:** live in [`pricing.json`](pricing.json). A model that isn't listed is metered as $0, and LoopCap warns about it. "Saved" figures are estimates.
+- **What's metered:** `POST /v1/messages` (Anthropic) and `POST /v1/chat/completions` (OpenAI). Tools that call providers from their own servers can't reach a proxy on your `localhost`; check this for Cursor and other hosted editors.
+
+All settings and their defaults are in [`loopcap.config.yaml`](loopcap.config.yaml).
+
+</details>
+
+<details>
+<summary><b>Docker Compose sidecar</b></summary>
+
+Point the agent at the service name:
 
 ```yaml
 services:
@@ -46,63 +105,37 @@ volumes:
   loopcap:
 ```
 
-To change settings, mount your own config at `/etc/loopcap/loopcap.config.yaml`. Keep `server.host: 0.0.0.0` in it, or the container won't be reachable.
+To change settings, mount your own config at `/etc/loopcap/loopcap.config.yaml`, and keep `server.host: 0.0.0.0` in it so the container stays reachable. The image runs as a non-root user and is published for amd64 and arm64.
 
-## Point your agent at LoopCap
-
-Set the variable for your provider in the terminal where the agent runs. Your API key stays where it is.
-
-```bash
-# Anthropic Messages API (Claude Code, Anthropic SDKs). No /v1 suffix.
-export ANTHROPIC_BASE_URL=http://localhost:4000
-
-# OpenAI Chat Completions API (OpenAI SDKs, LangGraph, scripts). Needs /v1.
-export OPENAI_BASE_URL=http://localhost:4000/v1
-```
-
-Only `POST /v1/messages` and `POST /v1/chat/completions` are metered. Tools that send requests from their own servers cannot reach a proxy on your `localhost`; check this for Cursor and other hosted editors.
-
-## Circuit breakers
-
-| Breaker | Trips when | Default |
-|---|---|---|
-| Identical loop | The same tool calls and arguments (or output) repeat in a row | Warns the agent at 3, blocks after 5 |
-| Session cap | One session's spend passes the cap | $2.00 |
-| Burn rate | Spend per minute passes the limit | $0.75 |
-
-### Loops: nudge first, then stop
-
-When an agent repeats the same call 3 times in a row, LoopCap lets its next request through but adds a short note at the end:
-
-> [LoopCap] Loop warning: your last 3 responses made the identical tool call Bash({"command":"npm test"}). Repeating it is unlikely to change the result. Try a different approach, or stop and tell the user what is blocking you. If you repeat it 2 more times, LoopCap will stop this session until the user resets it.
-
-Most agents take the hint and change course, which also lets legitimate repetition (polling a CI run, say) carry on. If the agent keeps going, LoopCap blocks the request after the 5th identical call, as for the other breakers.
-
-```yaml
-breakers:
-  loop:
-    identicalLoopThreshold: 3   # warn from this many identical calls
-    mode: nudge                 # nudge | stop | nudge-only
-    stopAfter: 7                # nudge mode: block after this many (default 5)
-```
-
-`mode: stop` blocks at the threshold without warning (the v0.1 behavior); `mode: nudge-only` never blocks for loops. The note is the only change LoopCap ever makes to a request. It goes after everything the agent sent, so prompt caching keeps working, and each one shows on the dashboard.
-
-Loop detection compares tool calls by name and arguments, ignoring key order and free-text fields listed in `ignoreArgKeys` (default: `description`). Requests are grouped by the tools they offer, so an agent's side requests (titles, summaries) don't interrupt a streak.
-
-A tripped breaker answers in the provider's own response format (SSE or JSON) with a message explaining why, so the client ends its turn cleanly. You can also trip or reset it from the dashboard. Dollar figures for "saved" spend are estimates.
-
-Settings live in [`loopcap.config.yaml`](loopcap.config.yaml). Prices live in [`pricing.json`](pricing.json); a model that isn't listed is metered as $0, and LoopCap warns about it.
-
-To give each agent its own budget and loop history, send an `x-loopcap-session` header. Without one, all traffic shares a `default` session.
+</details>
 
 ## LoopCap Teams (coming soon)
 
-A hosted service for teams: everyone's agent spend in one place, monthly budgets per developer and per team, team-wide breaker settings, and Slack alerts. The client is built into this CLI and is **off unless you set `teams.url`** in `loopcap.config.yaml` and put a team token in `LOOPCAP_TEAM_TOKEN`. When it's on, it sends only token counts, costs, model names, timings and breaker events (see [`src/types/teams.ts`](src/types/teams.ts)). It never sends prompts, responses, tool calls or keys. If the service is down, your agents are unaffected.
+One dashboard for your whole team's agent spend: monthly budgets per developer and per team, team-wide breaker rules, and Slack alerts when an agent is stopped or a budget runs low.
 
-## Architecture
+![LoopCap Teams dashboard with made-up data: team spend, daily chart, budget meters per developer, and breaker settings](docs/teams.gif)
 
-Every request passes the breakers first. If they allow it, the response streams through while LoopCap meters usage, records it and updates the dashboard.
+<sub>Shown with made-up demo data.</sub>
+
+The client is built into this CLI and is **off unless you set `teams.url`** in `loopcap.config.yaml` and put a team token in `LOOPCAP_TEAM_TOKEN`. It sends only token counts, costs, model names, timings and breaker events ([the full list](src/types/teams.ts)), never prompts, responses, tool calls or keys. If the service is down, your agents are unaffected.
+
+## Privacy and security
+
+LoopCap runs entirely on your machine.
+
+- **Local only:** the proxy and dashboard listen on `127.0.0.1`, and LoopCap warns at startup if you change that.
+- **Nothing leaves your machine** unless you turn on LoopCap Teams.
+- **Requests go through as sent.** The loop warning is the only change LoopCap ever makes; `mode: stop` turns it off.
+- **Keys are passed through, never kept:** never logged, stored or shown on the dashboard.
+- **Stored locally:** `~/.loopcap/loopcap.db` holds token counts, costs, models, timings and tool-call fingerprints, never prompts, responses or keys. The dashboard's short previews of tool calls stay in memory only.
+- **Browser protection:** the dashboard only answers to `localhost` and `127.0.0.1` (blocking DNS rebinding), and trip and reset only work from the dashboard itself.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+<details>
+<summary><b>Architecture</b></summary>
+
+Every request passes the breakers first. If they allow it, the response streams straight through while LoopCap meters usage, records it and updates the dashboard.
 
 ```mermaid
 flowchart LR
@@ -123,38 +156,25 @@ flowchart LR
   P -->|streamed through| A
 ```
 
-## Privacy and security
+</details>
 
-LoopCap runs entirely on your machine.
-
-- **Local only.** The proxy and dashboard listen on `127.0.0.1`, so other machines on your network can't reach them. LoopCap warns at startup if you change this.
-- **Nothing is sent anywhere else** unless you turn on [LoopCap Teams](#loopcap-teams-coming-soon), which sends usage totals only.
-- **Requests are forwarded as sent,** except for the loop warning described in [Loops: nudge first, then stop](#loops-nudge-first-then-stop). Set `mode: stop` to turn it off.
-- **Keys are passed through, never kept.** `x-api-key` and `Authorization` headers go to the provider unchanged. They are never logged, stored or shown on the dashboard.
-- **What's stored.** `~/.loopcap/loopcap.db` (owner-only folder) holds token counts, costs, models, timings and fingerprints of tool calls. It never holds prompts, responses or keys. Change the location with `storage.path`.
-- **What the dashboard shows.** The live view includes short previews of tool calls and responses, so you can see a loop. These stay in memory and are never written to disk.
-- **Browser protection.** The dashboard only answers to `localhost` and `127.0.0.1`, which blocks DNS-rebinding attacks. Trip and reset also require a request from the dashboard itself.
-
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
-
-## Development
-
-To run from source:
+<details>
+<summary><b>Development</b></summary>
 
 ```bash
-git clone https://github.com/Loopcap/loopcap.git
-cd loopcap
+git clone https://github.com/Loopcap/loopcap.git && cd loopcap
+npm install
+npm run typecheck   # type-check src/, test/ and the dashboard
+npm test            # unit tests
+npm run build       # CLI and dashboard into dist/
+npm start           # run from source (npm run demo for the demo)
 ```
 
-```bash
-nvm use             # optional: picks the Node version in .nvmrc
-npm install         # install dependencies
-npm run typecheck   # type-check src/ and test/
-npm test            # run unit tests
-npm run build       # build the CLI and dashboard into dist/
-```
+The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches merged into `main` through pull requests.
 
-`npm start` and `npm run demo` run straight from source. To release, bump the version in `package.json`, merge it, then push a matching tag (`git tag v0.2.1 && git push origin v0.2.1`); the release workflow publishes to npm with provenance, creates the GitHub release and pushes the Docker image. Then update the formula in [Loopcap/homebrew-tap](https://github.com/Loopcap/homebrew-tap) with the new tarball URL and checksum. The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches that merge into `main` through pull requests.
+**Releasing:** bump the version in `package.json` and merge it, then push a matching tag (`git tag v0.2.1 && git push origin v0.2.1`). The release workflow publishes to npm with provenance, creates the GitHub release and pushes the Docker image. Then update the formula in [Loopcap/homebrew-tap](https://github.com/Loopcap/homebrew-tap) with the new tarball URL and checksum.
+
+</details>
 
 ## License
 
