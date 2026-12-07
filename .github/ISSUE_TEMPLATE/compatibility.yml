@@ -1,0 +1,43 @@
+name: Agent compatibility report
+description: Tell us whether LoopCap worked with your agent or client (Codex, Aider, Cline, OpenAI SDK, ...)
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        LoopCap has only been tested with Claude Code so far. Reports from other agents, good or bad, decide what gets supported next.
+        Remove API keys, prompts and other private data from anything you paste.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent or client, with version
+      placeholder: e.g. Codex CLI 0.40, Aider 0.86, openai-python 2.x
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider
+      options: [Anthropic, OpenAI, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Did it work?
+      options:
+        - "Yes: requests metered and shown on the dashboard"
+        - "Partly: some requests metered, or something looked off"
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened
+      description: How you pointed the agent at LoopCap (which base URL setting), what worked, and anything odd. Did a loop warning or block behave as expected?
+  - type: input
+    id: version
+    attributes:
+      label: LoopCap version
+      placeholder: e.g. 0.2.0 (from `npm ls -g loopcap`, `brew info loopcap`, or the npx command you ran)

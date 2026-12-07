@@ -109,6 +109,50 @@ To change settings, mount your own config at `/etc/loopcap/loopcap.config.yaml`,
 
 </details>
 
+## FAQ and troubleshooting
+
+<details>
+<summary><b>Nothing shows up on the dashboard</b></summary>
+
+The agent must be started from a terminal where `ANTHROPIC_BASE_URL=http://localhost:4000` (or `OPENAI_BASE_URL=http://localhost:4000/v1`) is set. Check with `echo $ANTHROPIC_BASE_URL`, then restart the agent. Some editors and hosted tools call providers from their own servers, which can't reach a proxy on your `localhost`.
+
+</details>
+
+<details>
+<summary><b>"LoopCap needs Node.js 24 or newer"</b></summary>
+
+LoopCap uses Node's built-in SQLite. Upgrade Node, or use Homebrew or Docker instead.
+
+</details>
+
+<details>
+<summary><b>Port 4000 or 4001 is already in use</b></summary>
+
+Run `npx loopcap init`, set `server.proxyPort` and `server.dashboardPort` in `loopcap.config.yaml`, and use the new port in your base URL.
+
+</details>
+
+<details>
+<summary><b>My agent got blocked. How do I continue?</b></summary>
+
+Click **Reset** on the dashboard. If it blocked real progress, raise `stopAfter` or switch to `mode: nudge-only`, and please [open an issue](https://github.com/Loopcap/loopcap/issues/new?template=bug_report.yml) with the repeated call (remove anything private).
+
+</details>
+
+<details>
+<summary><b>A model shows "no price" and costs $0</b></summary>
+
+It isn't in [`pricing.json`](pricing.json) yet. Its spend isn't counted toward caps until it's added; pull requests with the provider's pricing link are welcome.
+
+</details>
+
+<details>
+<summary><b>Does it work with Codex, Aider, Cline or other agents?</b></summary>
+
+Anything that lets you set an Anthropic or OpenAI base URL should work, but only Claude Code has been tested. Tried another one? Please [file a compatibility report](https://github.com/Loopcap/loopcap/issues/new?template=compatibility.yml).
+
+</details>
+
 ## LoopCap Teams
 
 One dashboard for your whole team's agent spend: monthly budgets per developer and per team, team-wide breaker rules, and Slack alerts when an agent is stopped or a budget runs low.
@@ -172,7 +216,7 @@ npm run build       # CLI and dashboard into dist/
 npm start           # run from source (npm run demo for the demo)
 ```
 
-The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches merged into `main` through pull requests.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog](CHANGELOG.md). The shared types for the proxy and dashboard live in [`src/types/events.ts`](src/types/events.ts). Work happens on short-lived branches merged into `main` through pull requests.
 
 **Releasing:** bump the version in `package.json` and merge it, then push a matching tag (`git tag v0.2.1 && git push origin v0.2.1`). The release workflow publishes to npm with provenance, creates the GitHub release and pushes the Docker image. Then update the formula in [Loopcap/homebrew-tap](https://github.com/Loopcap/homebrew-tap) with the new tarball URL and checksum.
 
