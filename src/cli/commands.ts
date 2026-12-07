@@ -8,9 +8,11 @@ import { providers } from "../proxy/providers/index.js";
 import { SseParser } from "../proxy/sse.js";
 import { usd } from "../proxy/breaker.js";
 import type { LoopCapEvent } from "../types/events.js";
+import { TeamClient, teamOptionsFrom } from "../teams/client.js";
 
 // Two levels up from both src/cli and dist/cli is the package root.
 const TEMPLATE = fileURLToPath(new URL("../../loopcap.config.yaml", import.meta.url));
+const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8")) as { version: string }).version;
 
 export function init(force: boolean): number {
   const target = "loopcap.config.yaml";
@@ -113,15 +115,31 @@ function printEndpoints(config: Config, run: Running): void {
   console.log(`LoopCap is running.\n  Dashboard: ${run.dashboard.url}\n  Log: ${config.storage.path}\n\nPoint your agent at the proxy:\n  export ANTHROPIC_BASE_URL=http://localhost:${config.server.proxyPort}\n  export OPENAI_BASE_URL=http://localhost:${config.server.proxyPort}/v1\n`);
 }
 
+/** Starts LoopCap Teams reporting when teams.url is configured. */
+function startTeams(config: Config, run: Running): TeamClient | null {
+  const opts = teamOptionsFrom(config, VERSION);
+  if (!opts) return null;
+  if ("error" in opts) {
+    console.warn(`Warning: ${opts.error}\n`);
+    return null;
+  }
+  const client = new TeamClient(run.proxy.engine, config, opts);
+  client.start();
+  console.log(`Reporting usage to LoopCap Teams at ${opts.url} as "${opts.member}"${opts.project ? ` (project ${opts.project})` : ""}. Only token counts, costs, models and breaker events are sent.\n`);
+  return client;
+}
+
 export async function start(configPath?: string): Promise<number> {
   const config = loadConfig(configPath);
   const run = await launch(config);
   printEndpoints(config, run);
   console.log("Press Ctrl-C to stop.\n");
+  const team = startTeams(config, run);
   const stop = ticker(run);
   await waitForSignal();
   stop();
   console.log("Shutting down.");
+  await team?.stop();
   await run.close();
   return 0;
 }

@@ -90,6 +90,9 @@ export class Engine {
   }
 
   tripMessage(a: Blocked): string {
+    if (a.trip.kind === "team_budget") {
+      return `[LoopCap] Blocked by your team's policy: ${a.trip.detail}. Ask your LoopCap Teams admin to raise the budget.`;
+    }
     return `[LoopCap] Circuit breaker tripped: ${a.trip.detail} (~${usd(a.session.savedUsd)} saved). ` +
       `Reset it at ${this.dashboardUrl} to continue.`;
   }
@@ -171,12 +174,19 @@ export class Engine {
   }
 
   /** Manual kill switch. A null key trips every session. */
-  trip(key: string | null, detail = "tripped manually"): Trip {
-    const trip = this.breakers.trip(key, detail);
+  trip(key: string | null, detail = "tripped manually", kind: Trip["kind"] = "manual"): Trip {
+    const trip = this.breakers.trip(key, detail, kind);
     const session = key === null ? null : this.breakers.session(key).id;
     this.bus.emit({ type: "trip", at: trip.at, session, trip, loop: null });
     this.store?.recordTrip(session, trip);
     return trip;
+  }
+
+  /** Lifts an all-sessions trip set by team policy, without resetting sessions. */
+  clearGlobalTrip(): void {
+    if (!this.breakers.global) return;
+    this.breakers.clearGlobal();
+    this.bus.emit({ type: "reset", at: this.now(), session: null });
   }
 
   reset(key: string | null): void {

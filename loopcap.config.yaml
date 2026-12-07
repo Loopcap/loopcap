@@ -35,3 +35,11 @@ storage:
 
 pricing:
   file: null              # path to a pricing.json that overrides the bundled table
+
+# LoopCap Teams (optional): report usage to your team's server and follow its policy.
+# Only token counts, costs, models and breaker events are sent: never prompts,
+# responses, tool calls or API keys. Put the ingest token in LOOPCAP_TEAM_TOKEN.
+teams:
+  url: null               # e.g. https://teams.example.com
+  member: null            # defaults to your OS user name
+  project: null

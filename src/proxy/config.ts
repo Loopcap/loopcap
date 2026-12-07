@@ -55,6 +55,17 @@ const ConfigSchema = z.object({
   pricing: z.object({
     file: z.string().nullable().default(null),
   }).prefault({}),
+  /** LoopCap Teams: off unless url is set. Sends usage totals only, never prompts or keys. */
+  teams: z.object({
+    url: z.url().nullable().default(null),
+    /** Environment variable holding the team ingest token. */
+    tokenEnv: z.string().min(1).default("LOOPCAP_TEAM_TOKEN"),
+    /** Who is spending; defaults to the operating-system user name. */
+    member: z.string().min(1).max(100).nullable().default(null),
+    project: z.string().min(1).max(100).nullable().default(null),
+    flushSeconds: z.number().positive().default(5),
+    policySeconds: z.number().positive().default(60),
+  }).prefault({}),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;
